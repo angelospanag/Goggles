@@ -25,6 +25,17 @@ public sealed class ManifestResolver
         _cdn = cdn;
     }
 
+    /// <summary>Whether <paramref name="installedBuildId"/> is the newest build on its branch.</summary>
+    public async Task<Installs.UpdateStatus> CheckForUpdateAsync(
+        long productId,
+        string os,
+        string installedBuildId,
+        CancellationToken cancellationToken = default)
+    {
+        var builds = await _builds.GetBuildsAsync(productId, os, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return Installs.UpdateStatus.Check(builds, installedBuildId);
+    }
+
     public async Task<ResolvedBuild> ResolveAsync(
         long productId,
         ResolveOptions? options = null,

@@ -214,6 +214,12 @@
                                     <TextBlock Text="▶  Play" />
                                 </Button>
                                 <Button Classes="action accent"
+                                        Command="{Binding UpdateCommand}"
+                                        IsVisible="{Binding HasUpdate}"
+                                        ToolTip.Tip="Download only what changed in the new version">
+                                    <TextBlock Text="⟳  Update" />
+                                </Button>
+                                <Button Classes="action accent"
                                         Content="Install"
                                         Command="{Binding InstallCommand}">
                                     <Button.IsVisible>
@@ -308,6 +314,11 @@
                             </StackPanel>
 
                             <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsResolving}" />
+
+                            <TextBlock IsVisible="{Binding HasUpdate}" FontSize="12" Opacity="0.8" TextWrapping="Wrap">
+                                <Run Text="A new version is out:" />
+                                <Run Text="{Binding UpdateVersion}" FontWeight="SemiBold" />
+                            </TextBlock>
 
                             <TextBlock IsVisible="{Binding HasNoRunner}"
                                        TextWrapping="Wrap"

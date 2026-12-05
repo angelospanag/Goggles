@@ -674,6 +674,7 @@ public partial class GameDetailViewModel : ViewModelBase
 
             await RefreshLaunchTargetAsync();
             _ = LoadSaveFoldersAsync(_build, installPath);
+            _ = CheckForUpdateAsync(installPath);
 
             BuildId = _build.BuildId;
             VersionName = _build.VersionName;
@@ -703,6 +704,102 @@ public partial class GameDetailViewModel : ViewModelBase
     }
 
     private bool CanInstall => _build is not null && !IsDownloading;
+
+    private UpdateStatus? _update;
+
+    /// <summary>The version an update would bring, or null when there is none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUpdate))]
+    [NotifyCanExecuteChangedFor(nameof(UpdateCommand))]
+    public partial string? UpdateVersion { get; set; }
+
+    public bool HasUpdate => UpdateVersion is not null;
+
+    /// <summary>Compares the installed build (from GOG's own marker file) with the newest on its branch.</summary>
+    private async Task CheckForUpdateAsync(string installPath)
+    {
+        _update = null;
+        UpdateVersion = null;
+        if (!IsInstalled || await GameLauncher.ReadInfoAsync(installPath, Tile.Id) is not { BuildId: { } installedBuildId })
+        {
+            return;
+        }
+
+        try
+        {
+            var status = await _manifests.CheckForUpdateAsync(Tile.Id, TargetOs, installedBuildId);
+            if (status.IsUpdateAvailable && status.Latest is { } latest)
+            {
+                _update = status;
+                UpdateVersion = latest.VersionName ?? latest.BuildId;
+            }
+        }
+        catch (Exception exception) when (exception is GogApiException or GogAuthException or HttpRequestException)
+        {
+            // An update check that fails says nothing; the game still plays.
+        }
+    }
+
+    private bool CanUpdate => HasUpdate && !IsDownloading;
+
+    /// <summary>
+    /// Downloads the new build over the installed one — the engine keeps every chunk that has not
+    /// changed — and then deletes the files the new build dropped.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanUpdate))]
+    private async Task UpdateAsync()
+    {
+        if (_update is not { Latest.BuildId: { } latestBuildId } update || InstallPath is not { } installPath)
+        {
+            return;
+        }
+
+        Error = null;
+        IsResolving = true;
+        try
+        {
+            var options = new ResolveOptions { Os = TargetOs, OwnedProductIds = _ownedProductIds };
+            var next = latestBuildId == _build?.BuildId
+                ? _build
+                : await _manifests.ResolveAsync(Tile.Id, options with { BuildId = latestBuildId });
+
+            // Updating in place only makes sense where the new build expects to be.
+            if (new GameLibrary(_installRoot).InstallPathFor(Tile.Id, next.InstallDirectory) != installPath)
+            {
+                Error = $"This update installs to '{next.InstallDirectory}' rather than where the game is now. " +
+                        "Uninstall and install it again instead.";
+                return;
+            }
+
+            // What to delete comes from comparing with the installed build. One GOG no longer lists
+            // still updates; the files only it had are left behind.
+            IReadOnlyList<string> removed = [];
+            try
+            {
+                var current = await _manifests.ResolveAsync(Tile.Id, options with { BuildId = update.InstalledBuildId });
+                removed = BuildDiff.Compare(current, next).Removed;
+            }
+            catch (GogApiException)
+            {
+            }
+
+            _update = null;
+            UpdateVersion = null;
+
+            // Mid-update the files are a mix of two builds: not something to start.
+            IsInstalled = false;
+            Attach(_installs.Start(Tile.Id, next, installPath, removed));
+        }
+        catch (Exception exception) when (exception is GogApiException or GogAuthException or HttpRequestException
+                                              or NotSupportedException or InvalidDataException)
+        {
+            Error = $"Could not prepare the update: {exception.Message}";
+        }
+        finally
+        {
+            IsResolving = false;
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanInstall))]
     private void Install()
@@ -1326,7 +1423,7 @@ public partial class GameDetailViewModel : ViewModelBase
         _ => $"{(minutes / 60.0).ToString("0.#", CultureInfo.CurrentCulture)} hours",
     };
 
-    private static string ChooseOs(GamePlatforms platforms)
+    internal static string ChooseOs(GamePlatforms platforms)
     {
         if (OperatingSystem.IsMacOS() && platforms.HasFlag(GamePlatforms.Mac))
         {
@@ -1351,6 +1448,10 @@ public partial class GameDetailViewModel : ViewModelBase
         _ => $"{value} B",
     };
 
-    partial void OnIsDownloadingChanged(bool value) => InstallCommand.NotifyCanExecuteChanged();
+    partial void OnIsDownloadingChanged(bool value)
+    {
+        InstallCommand.NotifyCanExecuteChanged();
+        UpdateCommand.NotifyCanExecuteChanged();
+    }
 
 }
