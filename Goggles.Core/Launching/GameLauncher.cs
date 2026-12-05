@@ -185,6 +185,19 @@ public sealed class GameLauncher
         var log = logPath is null ? null : LaunchLog.Create(logPath, startInfo);
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = log is not null };
 
+        // Subscribed before Start: a process that fails at once can exit before the next line runs,
+        // and an Exited raised with nobody listening would leave the log open and unfinished.
+        if (log is not null)
+        {
+            process.Exited += (_, _) =>
+            {
+                // The parameterless wait also waits for both streams to finish draining, so the last
+                // lines are in the file before it is closed.
+                process.WaitForExit();
+                log.Close($"exited with code {process.ExitCode}");
+            };
+        }
+
         try
         {
             if (!process.Start())
@@ -210,13 +223,6 @@ public sealed class GameLauncher
         {
             process.OutputDataReceived += (_, line) => log.Write(line.Data);
             process.ErrorDataReceived += (_, line) => log.Write(line.Data);
-            process.Exited += (_, _) =>
-            {
-                // The parameterless wait also waits for both streams to finish draining, so the last
-                // lines are in the file before it is closed.
-                process.WaitForExit();
-                log.Close($"exited with code {process.ExitCode}");
-            };
         }
 
         process.BeginOutputReadLine();
