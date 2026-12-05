@@ -24,6 +24,7 @@ public sealed class GogSession : IDisposable
     private readonly HttpClient _authClient;
     private readonly HttpClient _embedClient;
     private readonly HttpClient _gameplayClient;
+    private readonly HttpClient _galaxyGameplayClient;
     private readonly HttpClient _contentSystemClient;
     private readonly HttpClient _cdnClient;
     private readonly HttpClient _catalogClient;
@@ -47,6 +48,10 @@ public sealed class GogSession : IDisposable
         _gameplayClient = CreateClient(decorateTransport, new GogAuthHandler(Auth));
         Gameplay = new GameplayClient(_gameplayClient);
         Stats = new GameStatsCache(Gameplay);
+
+        // Signed with each game's own token rather than ours, so it must not go through GogAuthHandler.
+        _galaxyGameplayClient = CreateClient(decorateTransport);
+        GalaxyGameplay = new GalaxyGameplayClient(_galaxyGameplayClient);
 
         _contentSystemClient = CreateClient(decorateTransport, new GogAuthHandler(Auth));
         Builds = new BuildsClient(_contentSystemClient);
@@ -79,6 +84,9 @@ public sealed class GogSession : IDisposable
     public GameplayClient Gameplay { get; }
 
     public GameStatsCache Stats { get; }
+
+    /// <summary>gameplay.gog.com as games see it, for the Galaxy Communication Service.</summary>
+    public GalaxyGameplayClient GalaxyGameplay { get; }
 
     public BuildsClient Builds { get; }
 
@@ -114,6 +122,7 @@ public sealed class GogSession : IDisposable
         _authClient.Dispose();
         _embedClient.Dispose();
         _gameplayClient.Dispose();
+        _galaxyGameplayClient.Dispose();
         _contentSystemClient.Dispose();
         _cdnClient.Dispose();
         _catalogClient.Dispose();

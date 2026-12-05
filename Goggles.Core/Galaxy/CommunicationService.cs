@@ -185,6 +185,7 @@ public sealed class CommunicationService : IAsyncDisposable
 public sealed class GalaxyConnection : IAsyncDisposable
 {
     private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private readonly CancellationTokenSource _closed = new();
 
     internal GalaxyConnection(int id, TcpClient client)
     {
@@ -199,6 +200,9 @@ public sealed class GalaxyConnection : IAsyncDisposable
     public EndPoint? RemoteEndpoint { get; }
 
     internal NetworkStream Stream { get; }
+
+    /// <summary>Cancelled once the connection has closed, for work that belongs at the end of a game's session.</summary>
+    public CancellationToken Closed => _closed.Token;
 
     /// <summary>
     /// Sends a message the game did not ask for — Galaxy pushes notifications as well as replying.
@@ -217,9 +221,20 @@ public sealed class GalaxyConnection : IAsyncDisposable
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _writeGate.Dispose();
-        return Stream.DisposeAsync();
+        await Stream.DisposeAsync().ConfigureAwait(false);
+
+        // Callbacks run here, synchronously; a failing one must not stop the connection being torn down.
+        try
+        {
+            await _closed.CancelAsync().ConfigureAwait(false);
+        }
+        catch (AggregateException)
+        {
+        }
+
+        _closed.Dispose();
     }
 }

@@ -265,7 +265,8 @@ Games do not report achievements themselves. Their Galaxy SDK connects to a serv
 `127.0.0.1:9977`, and that service talks to GOG. Launched outside Galaxy, a game has nobody to report
 to, so **Goggles only reads achievements and playtime today** — `GameplayClient` never writes. Heroic
 solves this by bundling Comet (Rust, imLinguin/comet) as a separate process; Goggles is building the
-service into Core instead, in phases; phases 1 (observe) and 2 (answer auth) are done.
+service into Core instead, in phases; phases 1 (observe), 2 (answer auth) and 3 (achievements and
+stats) are done, though 3 has not yet been checked against a real unlock.
 
 - **Framing:** big-endian `u16` header length, a protobuf `gog.protocols.pb.Header` (`sort`, `type`,
   `size`, `oseq`), then `size` bytes of body. A reply quotes the request's `oseq` as `rseq`, header
@@ -323,8 +324,23 @@ The rest still comes from Comet's source and the protocol definitions. `galaxy-s
 frame with credentials redacted (it answers what `CommunicationHandler` handles). Bodies it cannot decode
 (other subprotocols) are written as received, so inspect captures before committing them.
 
-Next phases: achievements and stats with an on-disk queue for
-offline unlocks, then start the service from the desktop app around a launch, then CrossOver.
+**Achievements and stats (phase 3, built from Comet's source, unverified live):** once a game has
+signed in, its achievements and stats are fetched from `gameplay.gog.com/clients/{gameClientId}/
+users/{userId}/{achievements,stats}` with the *game's* access token, by `GalaxyGameplayClient` — a
+client deliberately outside `GogAuthHandler`, which would swap in Galaxy's token. Achievement and stat
+ids are 64-bit numbers sent as strings; stats carry `type: int|float|avgrate`. Writes, as Comet makes
+them: `POST …/achievements/{id}` with `{"date_unlocked": "2026-12-05T10:00:00+00:00"}` (or `null`,
+which is how a clear is sent) and `POST …/stats/{id}` with `{"value": n}`.
+
+The game is answered from a `GameplayLedger` — `<app data>/Goggles/gameplay/{galaxyUserId}/
+{clientId}.json` — refreshed from GOG on the first request of each session. Unlocks, clears and stat
+updates are written to the ledger and marked pending; the reply goes back at once and pending changes
+are sent in the background after an unlock or clear, when the game disconnects, and when it next signs
+in, so an offline unlock is not lost. That is Comet's design too (SQLite with a `changed` column).
+Leaderboards, playtime and `DELETE_USER_*` (developer calls that wipe a game's progress on GOG) are
+left unanswered.
+
+Next phases: start the service from the desktop app around a launch, then CrossOver.
 
 ### Extras and DLC on the detail page (captured, not documented)
 
