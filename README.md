@@ -7,8 +7,8 @@ Avalonia UI, and built from scratch down to the download and manifest engine.
 
 > **Status: early.** Sign-in, library browsing, downloading and launching native builds all work
 > against the real GOG API, from the desktop app as well as the CLI, and native games unlock
-> achievements on GOG. On macOS and Linux, Windows-only titles run through CrossOver or Wine. Not
-> ready for daily use.
+> achievements and sync cloud saves with GOG. On macOS and Linux, Windows-only titles run through
+> CrossOver or Wine. Not ready for daily use.
 
 ![Your GOG library in Goggles: a grid of cover art with search, genre filter and sorting](docs/screenshots/library.png)
 
@@ -110,13 +110,16 @@ download <id>           download a build (resumable; --parallel N, --verify, --l
 play <id>               launch an installed game (--dry-run to just resolve it)
 uninstall <id>          delete an installed game (dry run unless --yes)
 galaxy-service          run Galaxy's local service by hand, logging every message (--capture <dir>)
+saves <id> --os osx     where a game keeps its saves and what its cloud holds (--download)
+saves <id> --sync       sync a game's cloud saves (--keep local|cloud to settle a conflict)
 --dump <dir>            write raw API responses to <dir>
 ```
 
 **On credentials:** tokens are written as plaintext JSON to `tokens.json` in the app's data folder
 — `~/Library/Application Support/Goggles` on macOS, `~/.config/Goggles` on Linux — with owner-only
 permissions. Secure OS-backed storage is planned. The same folder holds `library.json`, the last
-library sync, which Goggles shows at launch and deletes when you sign out. Response dumps contain
+library sync, which Goggles shows at launch and deletes when you sign out, and `saves/`, the record
+of each game's last cloud-save sync along with backups of any saves a sync replaced. Response dumps contain
 your email, account id, and owned library — keep them out of version control.
 
 ## Playing Windows games on macOS and Linux
@@ -166,12 +169,37 @@ message. The message formats come from the community's reverse-engineered
 [gog_protocols](https://github.com/Yepoleb/gog_protocols) (public domain), checked against real
 game traffic.
 
+## Cloud saves
+
+Games whose saves GOG keeps in the cloud sync them through Goggles, using the same cloud storage and
+format as GOG Galaxy, so the two should share saves. Uploading from Goggles has been checked against a
+real game; picking up a save Galaxy made on another computer hasn't been tried yet.
+
+- **Pressing Play** brings down anything newer from the cloud before the game starts.
+- **Quitting the game** sends what it saved up to the cloud, even if you've gone back to the library
+  in the meantime.
+- **If saves changed both here and in the cloud** since the last sync — say, you played on two
+  computers without syncing in between — the game waits while you choose **Keep this computer's** or
+  **Keep the cloud's**. Saves that are identical on both sides never ask.
+- **Sync now** on the game's page syncs by hand.
+
+Goggles never deletes a save on either side, and before a save from the cloud replaces one on your
+computer, the old one is copied to `saves/…/backups` in the app's data folder.
+
+To get at the files yourself — to copy a save somewhere, or put one back — use **Open save folder**
+in the game page's **⋮** menu, or **Open folder** next to the sync status. The folder is the one GOG
+names for cloud saves, so it's only offered for games that have cloud saves on your platform. (Some
+don't: The Coma 2 keeps cloud saves on Windows but not on macOS.)
+
+This works for native builds (tested on macOS). Windows games running in CrossOver or Wine don't
+sync yet: their saves live inside the bottle, which Goggles doesn't map yet.
+
 ## Layout
 
 | Project | What it is |
 |---|---|
 | `Goggles.Desktop` | The Avalonia desktop app — sign-in, library, game pages, installing and playing |
-| `Goggles.Core` | Everything else: API clients, auth, library sync, downloads, launching, the Galaxy service. No UI dependency. |
+| `Goggles.Core` | Everything else: API clients, auth, library sync, downloads, launching, the Galaxy service, cloud saves. No UI dependency. |
 | `Goggles.Cli` | Development harness for driving Core against live GOG |
 | `Goggles.Core.Tests` | Unit tests; run headless |
 
@@ -188,7 +216,8 @@ download engine can't accidentally touch the UI thread.
 - [x] Download engine — multi-threaded, resumable, checksum-verified
 - [ ] Install execution — running bundled dependencies and redistributables
 - [x] Launch — native builds, via the play tasks GOG ships with each install
-- [ ] Cloud save sync
+- [x] Cloud save sync for native games, compatible with GOG Galaxy
+- [ ] Cloud saves for Windows games running in CrossOver or Wine
 - [x] Achievement and stats sync for native games — Goggles' own stand-in for Galaxy's local service
 - [ ] Achievements for Windows games running in CrossOver or Wine
 - [ ] Delta patching *(deferred — v1 does full downloads only)*

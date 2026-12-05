@@ -235,7 +235,8 @@ with `saves --sync` from the CLI — confirmed live for Absolute Drift on macOS.
 CrossOver/Wine do not sync yet (their saves live in the bottle, which is not mapped).
 
 Not built yet: install execution (dependencies/redistributables are listed but not
-run), cloud saves, creating bottles or managing Wine builds, Proton.
+run), cloud saves and achievements for Windows builds under CrossOver/Wine, creating bottles or
+managing Wine builds, Proton.
 
 ### Launching (captured, not documented)
 
@@ -555,6 +556,7 @@ on Windows (`Environment.SpecialFolder.ApplicationData`), beside `library.json` 
 storage slots in behind `ITokenStore` later.
 
 Roughly in order: library cache (done, as JSON) → manifest resolution (spike first) → download engine → delta
-patching (deferred; v1 can do full downloads only) → install → launch + cloud saves. Windows titles
+patching (deferred; v1 can do full downloads only) → install → launch + cloud saves (done for native
+builds; next, mapping Windows save locations into a Wine prefix or CrossOver bottle). Windows titles
 run through user-installed CrossOver or Wine; managing runners themselves (bottles, Wine builds,
 Proton) is not planned for v1.
