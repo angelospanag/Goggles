@@ -223,6 +223,37 @@ public class GameLauncherTests : IDisposable
     }
 
     [Fact]
+    public async Task Playing_with_logs_writes_what_the_game_prints_and_how_it_ended()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Runs a shell script.");
+
+        var script = Path.Combine(_directory, "game.sh");
+        await File.WriteAllTextAsync(
+            script,
+            "#!/bin/sh\necho out-line\necho err-line >&2\nexit 3\n",
+            TestContext.Current.CancellationToken);
+        var log = Path.Combine(_directory, "logs", "game.log");
+        var target = new LaunchTarget { Name = "Game", Executable = script, WorkingDirectory = _directory };
+
+        using var process = new GameLauncher().Launch(target, logPath: log);
+        Assert.NotNull(process);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+
+        // The log is closed from the Exited handler, which can run just after the wait returns.
+        var text = string.Empty;
+        for (var attempt = 0; attempt < 100 && !text.Contains("exited", StringComparison.Ordinal); attempt++)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+            text = await File.ReadAllTextAsync(log, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Contains("out-line", text);
+        Assert.Contains("err-line", text);
+        Assert.Contains("# exited with code 3", text);
+        Assert.StartsWith("# ", text);
+    }
+
+    [Fact]
     public async Task A_corrupt_info_file_is_reported_clearly()
     {
         WriteInfo("{ not json");

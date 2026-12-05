@@ -108,10 +108,14 @@ public sealed class GameLauncher
     /// <param name="runner">
     /// Runs a Windows build through Wine or CrossOver; null to start the build natively.
     /// </param>
+    /// <param name="logPath">
+    /// Where to write everything the game (or its runner) prints, replacing any earlier log; null to
+    /// discard it. This is how a runner that fails at once becomes visible.
+    /// </param>
     /// <exception cref="FileNotFoundException">
     /// The executable named by the play task is missing, or the runner is no longer installed.
     /// </exception>
-    public Process? Launch(LaunchTarget target, WindowsRunner? runner = null)
+    public Process? Launch(LaunchTarget target, WindowsRunner? runner = null, string? logPath = null)
     {
         if (!File.Exists(target.Executable))
         {
@@ -131,19 +135,21 @@ public sealed class GameLauncher
 
             // A Windows .exe needs no executable bit and no bundle handling; the runner owns how
             // it starts.
-            return StartDetached(runner.CreateStartInfo(target));
+            return StartDetached(runner.CreateStartInfo(target), logPath);
         }
 
         EnsureExecutable(target.Executable);
 
-        if (target.Bundle is { Length: > 0 } bundle && OperatingSystem.IsMacOS())
+        // With a log wanted, the bundle's binary is run directly instead: `open` hands the process to
+        // LaunchServices, and its output never comes back to us.
+        if (target.Bundle is { Length: > 0 } bundle && OperatingSystem.IsMacOS() && logPath is null)
         {
             // Deliberately without -n: if the game is already running, bring it to the front rather
             // than starting a second copy of it.
             var open = new ProcessStartInfo("open");
             open.ArgumentList.Add(bundle);
 
-            return StartDetached(open);
+            return StartDetached(open, logPath: null);
         }
 
         var startInfo = new ProcessStartInfo(target.Executable)
@@ -156,7 +162,7 @@ public sealed class GameLauncher
             startInfo.Arguments = arguments;
         }
 
-        return StartDetached(startInfo);
+        return StartDetached(startInfo, logPath);
     }
 
     /// <summary>
@@ -166,28 +172,76 @@ public sealed class GameLauncher
     /// An inherited pipe that nobody drains fills after a few dozen kilobytes and then blocks the
     /// writer. Games log freely, so a launched game can sit there doing nothing until the parent
     /// exits and the pipe breaks — which looks exactly like "it only starts when I close Goggles".
-    /// Both streams are therefore redirected and discarded, and stdin is closed so nothing can
-    /// block waiting to be typed at.
+    /// Both streams are therefore always redirected and drained — into the log when there is one,
+    /// otherwise nowhere — and stdin is closed so nothing can block waiting to be typed at.
     /// </remarks>
-    private static Process? StartDetached(ProcessStartInfo startInfo)
+    private static Process? StartDetached(ProcessStartInfo startInfo, string? logPath)
     {
         startInfo.UseShellExecute = false;
         startInfo.RedirectStandardInput = true;
         startInfo.RedirectStandardOutput = true;
         startInfo.RedirectStandardError = true;
 
-        if (Process.Start(startInfo) is not { } process)
+        var log = logPath is null ? null : LaunchLog.Create(logPath, startInfo);
+        var process = new Process { StartInfo = startInfo };
+
+        try
         {
-            return null;
+            if (!process.Start())
+            {
+                log?.Close("the process did not start");
+                process.Dispose();
+                return null;
+            }
+        }
+        catch (Exception exception)
+        {
+            log?.Close($"could not start: {exception.Message}");
+            process.Dispose();
+            throw;
         }
 
-        process.OutputDataReceived += static (_, _) => { };
-        process.ErrorDataReceived += static (_, _) => { };
+        if (log is null)
+        {
+            process.OutputDataReceived += static (_, _) => { };
+            process.ErrorDataReceived += static (_, _) => { };
+        }
+        else
+        {
+            process.OutputDataReceived += (_, line) => log.Write(line.Data);
+            process.ErrorDataReceived += (_, line) => log.Write(line.Data);
+        }
+
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         process.StandardInput.Close();
 
+        if (log is not null)
+        {
+            _ = CloseWhenFinishedAsync(process, log);
+        }
+
         return process;
+    }
+
+    /// <summary>
+    /// Closes the log once the process has exited and both streams have drained. Deliberately not
+    /// the Exited event: a process that exits at once can raise it before the readers have even
+    /// started, and the log would be closed ahead of the output (seen on CI's Linux runner). Awaited
+    /// only after both readers are running, this wait includes them.
+    /// </summary>
+    private static async Task CloseWhenFinishedAsync(Process process, LaunchLog log)
+    {
+        try
+        {
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            log.Close($"exited with code {process.ExitCode}");
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException)
+        {
+            // The caller disposed the Process first; the exit code is gone with it.
+            log.Close("finished");
+        }
     }
 
     /// <summary>
@@ -248,4 +302,66 @@ public sealed record LaunchTarget
 
     /// <summary>The enclosing macOS application bundle, when the executable lives inside one.</summary>
     public string? Bundle { get; init; }
+}
+
+/// <summary>A launch's output, written line by line as it arrives so a crash still leaves a log.</summary>
+internal sealed class LaunchLog
+{
+    private readonly Lock _gate = new();
+    private StreamWriter? _writer;
+
+    private LaunchLog(StreamWriter writer) => _writer = writer;
+
+    public static LaunchLog Create(string path, ProcessStartInfo startInfo)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var writer = new StreamWriter(path, append: false) { AutoFlush = true };
+
+        var arguments = startInfo.ArgumentList.Count > 0
+            ? string.Join(' ', startInfo.ArgumentList.Select(argument => argument.Contains(' ') ? $"\"{argument}\"" : argument))
+            : startInfo.Arguments;
+        writer.WriteLine($"# {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
+        writer.WriteLine($"# {startInfo.FileName} {arguments}".TrimEnd());
+        writer.WriteLine($"# in {startInfo.WorkingDirectory}");
+
+        return new LaunchLog(writer);
+    }
+
+    /// <summary>Appends a line; ignored once the log is closed, or for the null that ends a stream.</summary>
+    public void Write(string? line)
+    {
+        if (line is null)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            try
+            {
+                _writer?.WriteLine(line);
+            }
+            catch (IOException)
+            {
+                // A full disk loses the log, not the game: this runs on the process's event thread,
+                // where an exception would take the whole app down.
+                _writer = null;
+            }
+        }
+    }
+
+    public void Close(string reason)
+    {
+        lock (_gate)
+        {
+            if (_writer is null)
+            {
+                return;
+            }
+
+            _writer.WriteLine($"# {reason}");
+            _writer.Dispose();
+            _writer = null;
+        }
+    }
 }

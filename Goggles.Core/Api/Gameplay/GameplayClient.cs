@@ -118,14 +118,23 @@ public sealed class GameplayClient
         return new Achievement
         {
             Key = item.AchievementKey ?? string.Empty,
-            Name = item.Name,
-            Description = item.Description,
+            Name = Unescape(item.Name),
+            Description = Unescape(item.Description),
             ImageUrlUnlocked = item.ImageUrlUnlocked,
             ImageUrlLocked = item.ImageUrlLocked,
             Visible = item.Visible,
             UnlockedAt = unlockedAt,
+            Rarity = item.Rarity,
+            RarityLevel = item.RarityLevelDescription,
         };
     }
+
+    /// <summary>
+    /// Some games' texts arrive with their quotes still backslash-escaped — confirmed live,
+    /// OCTOPATH TRAVELER II sends <c>Learned a job\'s divine skill.</c> — so the escapes are removed.
+    /// </summary>
+    private static string? Unescape(string? text) =>
+        text?.Replace("\\'", "'", StringComparison.Ordinal).Replace("\\\"", "\"", StringComparison.Ordinal);
 
     private async Task<T> GetAsync<T>(Uri uri, CancellationToken cancellationToken)
     {
@@ -185,6 +194,10 @@ public sealed class GameplayClient
         public bool Visible { get; init; }
 
         public string? DateUnlocked { get; init; }
+
+        public double? Rarity { get; init; }
+
+        public string? RarityLevelDescription { get; init; }
     }
 
     /// <summary>

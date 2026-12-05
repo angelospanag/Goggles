@@ -8,6 +8,9 @@ public sealed record ResolvedBuild
 {
     public required string BuildId { get; init; }
 
+    /// <summary>The publisher's version label from the build list, e.g. "gog-3.8.1".</summary>
+    public string? VersionName { get; init; }
+
     public required string Platform { get; init; }
 
     /// <summary>Folder the game expects its files in; on macOS this is the application bundle.</summary>

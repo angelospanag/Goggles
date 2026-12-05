@@ -2,291 +2,306 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Goggles.Desktop.ViewModels"
              xmlns:launching="using:Goggles.Core.Launching"
+             xmlns:catalog="using:Goggles.Core.Api.Catalog.Models"
+             xmlns:controls="using:Goggles.Desktop.Controls"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
+             mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
              x:Class="Goggles.Desktop.Views.GameDetailView"
              x:DataType="vm:GameDetailViewModel">
 
     <UserControl.Styles>
+        <!-- Tabs: a plain label, underlined in the accent colour when active. -->
         <Style Selector="Button.tab">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Opacity" Value="0.6" />
-            <Setter Property="Padding" Value="0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0,0,0,2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="18,10" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Opacity" Value="0.7" />
+        </Style>
+        <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#14FFFFFF" />
+            <Setter Property="BorderBrush" Value="Transparent" />
         </Style>
         <Style Selector="Button.tab.active">
             <Setter Property="Opacity" Value="1" />
             <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemAccentColorLight2}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColorLight2}" />
         </Style>
+        <Style Selector="Button.tab.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColorLight2}" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemAccentColorLight2}" />
+        </Style>
+
+        <!-- The action row's square icon buttons. -->
+        <Style Selector="Button.icon">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="#CC1E2125" />
+        </Style>
+        <Style Selector="Button.action">
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Padding" Value="22,0" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="Button.action:not(.accent)">
+            <Setter Property="Background" Value="#CC1E2125" />
+        </Style>
+
         <Style Selector="Button.link">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.link /template/ ContentPresenter">
+            <Setter Property="TextBlock.TextDecorations" Value="Underline" />
+        </Style>
+
+        <!-- Genre and platform chips under the title. -->
+        <Style Selector="Border.chip">
+            <Setter Property="Background" Value="#33FFFFFF" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,5" />
+        </Style>
+        <Style Selector="Border.chip.platform">
+            <Setter Property="Background" Value="#E6101214" />
+        </Style>
+
+        <!-- Label/value rows in the Info, Installation and System requirements tabs. -->
+        <Style Selector="Border.row">
+            <Setter Property="BorderBrush" Value="#26FFFFFF" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="0,13" />
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Margin" Value="0,0,24,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.value, SelectableTextBlock.value">
+            <!-- Inter's contextual alternates turn "64x2" into "64×2"; requirements are quoted text. -->
+            <Setter Property="FontFeatures" Value="-calt" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.heading">
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Margin" Value="0,4,0,6" />
+        </Style>
+
+        <!-- Screenshot thumbnails: the selected one is outlined. -->
+        <Style Selector="ListBox.thumbs ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="#33FFFFFF" />
+        </Style>
+        <Style Selector="ListBox.thumbs ListBoxItem:selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColorLight2}" />
+        </Style>
+        <Style Selector="ListBox.thumbs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox.thumbs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
         </Style>
     </UserControl.Styles>
 
-    <DockPanel>
+    <!-- The page is always dark, like the store art behind it, whatever the system theme. -->
+    <ThemeVariantScope RequestedThemeVariant="Dark">
+        <Panel Background="#101214">
 
-        <!-- Header: back arrow, tabs, and the install/play actions — the one row that's always
-             visible regardless of which tab is active. -->
-        <Border DockPanel.Dock="Top" Padding="12,8" Background="#18808080">
-            <Grid ColumnDefinitions="Auto,*,Auto">
+            <!-- Backdrop: the game's art, fixed while the page scrolls over it. -->
+            <!-- GOG's art is a 2560×670 banner stretched to the window's height, several times over on
+                 a Retina screen; the default, cheaper scaling makes that visibly soft. -->
+            <Image Source="{Binding Hero}"
+                   Stretch="UniformToFill"
+                   VerticalAlignment="Top"
+                   RenderOptions.BitmapInterpolationMode="HighQuality" />
+            <Image Source="{Binding Tile.Cover}"
+                   Stretch="UniformToFill"
+                   VerticalAlignment="Top"
+                   IsVisible="{Binding Hero, Converter={x:Static ObjectConverters.IsNull}}" />
+            <Border>
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Offset="0" Color="#A0101214" />
+                        <GradientStop Offset="0.55" Color="#D8101214" />
+                        <GradientStop Offset="1" Color="#F5101214" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
 
-                <Button Grid.Column="0"
-                        Content="←"
-                        FontSize="16"
-                        Background="Transparent"
-                        ToolTip.Tip="Back to library"
-                        Command="{Binding BackCommand}" />
+            <ScrollViewer>
+                <StackPanel Margin="40,24,40,40" Spacing="28">
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="20" Margin="16,0" VerticalAlignment="Center">
-                    <Button Content="Overview"
-                            Classes="tab"
-                            Classes.active="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Overview}}"
-                            Command="{Binding SetTabCommand}"
-                            CommandParameter="{x:Static vm:DetailTab.Overview}" />
-                    <Button Content="My progress"
-                            Classes="tab"
-                            Classes.active="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Progress}}"
-                            Command="{Binding SetTabCommand}"
-                            CommandParameter="{x:Static vm:DetailTab.Progress}" />
-                    <Button Content="Extras"
-                            Classes="tab"
-                            Classes.active="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Extras}}"
-                            Command="{Binding SetTabCommand}"
-                            CommandParameter="{x:Static vm:DetailTab.Extras}" />
-                </StackPanel>
+                    <Button Content="←"
+                            Classes="icon"
+                            ToolTip.Tip="Back to library"
+                            Command="{Binding BackCommand}" />
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                    <Button Content="▶  Play"
-                            Classes="accent"
-                            Command="{Binding PlayCommand}"
-                            IsVisible="{Binding CanPlay}" />
-                    <Button Content="Install"
-                            Command="{Binding InstallCommand}"
-                            IsVisible="{Binding !IsDownloading}" />
-                    <Button Content="Cancel"
-                            Command="{Binding CancelCommand}"
-                            IsVisible="{Binding IsDownloading}" />
-                </StackPanel>
-            </Grid>
-        </Border>
+                    <!-- Hero: title, chips, description and actions; screenshots on the right. -->
+                    <Grid ColumnDefinitions="3*,2*" ColumnSpacing="40">
 
-        <ScrollViewer>
-            <Grid>
-
-                <!-- Extras: owned DLC, then goodies, each downloadable on its own. -->
-                <StackPanel Margin="24,20" Spacing="14"
-                            IsVisible="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Extras}}">
-
-                    <TextBlock Text="Loading…" Opacity="0.6" IsVisible="{Binding IsLoadingDetails}" />
-
-                    <StackPanel Spacing="6" IsVisible="{Binding HasOwnedDlcs}">
-                        <TextBlock Text="OWNED DLC" FontSize="11" Opacity="0.5" />
-                        <ItemsControl ItemsSource="{Binding OwnedDlcs}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <TextBlock Text="{Binding}" FontSize="13" Margin="0,0,0,4" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-
-                    <StackPanel Spacing="6" IsVisible="{Binding HasExtras}">
-                        <TextBlock FontSize="11" Opacity="0.5">
-                            <Run Text="GOODIES · saved to" />
-                            <Run Text="{Binding ExtrasDirectory}" />
-                        </TextBlock>
-                        <ItemsControl ItemsSource="{Binding Extras}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:GameExtraItem">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,10">
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" FontSize="13" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Detail}" FontSize="11" Opacity="0.6" />
-                                            <TextBlock Text="{Binding Status}"
-                                                       FontSize="11"
-                                                       Opacity="0.7"
-                                                       TextWrapping="Wrap"
-                                                       IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <Button Content="Show"
-                                                    Command="{Binding RevealCommand}"
-                                                    IsVisible="{Binding SavedPath, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                            <Button Content="Download" Command="{Binding DownloadCommand}" />
-                                        </StackPanel>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-
-                    <TextBlock Text="This game has no extras." Opacity="0.6">
-                        <TextBlock.IsVisible>
-                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                <Binding Path="!IsLoadingDetails" />
-                                <Binding Path="!HasExtras" />
-                                <Binding Path="!HasOwnedDlcs" />
-                            </MultiBinding>
-                        </TextBlock.IsVisible>
-                    </TextBlock>
-                </StackPanel>
-
-                <!-- My progress: every achievement, locked and unlocked. -->
-                <StackPanel Margin="24,20" Spacing="14"
-                            IsVisible="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Progress}}">
-
-                    <TextBlock Opacity="0.7" FontSize="13" IsVisible="{Binding HasAnyAchievements}">
-                        <Run Text="{Binding AchievementsUnlocked}" FontWeight="SemiBold" />
-                        <Run Text="/" />
-                        <Run Text="{Binding AchievementsTotal}" FontWeight="SemiBold" />
-                        <Run Text="unlocked" />
-                    </TextBlock>
-
-                    <TextBlock Text="Loading…" Opacity="0.6" IsVisible="{Binding IsLoadingProgress}" />
-
-                    <TextBlock Text="This game has no achievements."
-                               Opacity="0.6"
-                               IsVisible="{Binding !HasAnyAchievements}" />
-
-                    <ItemsControl ItemsSource="{Binding AllAchievements}">
-                        <ItemsControl.Styles>
-                            <Style Selector="Grid.locked">
-                                <Setter Property="Opacity" Value="0.5" />
-                            </Style>
-                            <Style Selector="TextBlock.secret">
-                                <Setter Property="FontStyle" Value="Italic" />
-                            </Style>
-                        </ItemsControl.Styles>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:AchievementProgressItem">
-                                <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="12" Margin="0,0,0,10"
-                                      Classes.locked="{Binding !IsUnlocked}">
-                                    <Border Grid.Column="0" Width="40" Height="40" CornerRadius="4" Background="#28808080">
-                                        <Image Source="{Binding Icon}" Stretch="UniformToFill" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Name}" FontSize="13"
-                                                   Classes.secret="{Binding IsSecret}" />
-                                        <TextBlock Text="{Binding Description}"
-                                                   FontSize="11"
-                                                   Opacity="0.6"
-                                                   IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="2"
-                                               Text="{Binding RelativeUnlockedAt}"
-                                               FontSize="11"
-                                               Opacity="0.6"
-                                               VerticalAlignment="Center"
-                                               IsVisible="{Binding IsUnlocked}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-
-                <StackPanel IsVisible="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Overview}}">
-
-                    <!-- Hero: background art, title, rating, and the real GOG store link. -->
-                    <Panel MinHeight="280">
-                        <Image Source="{Binding Hero}" Stretch="UniformToFill" />
-                        <Border Background="#B0141414" />
-                        <Image Source="{Binding Tile.Cover}"
-                               Stretch="UniformToFill"
-                               IsVisible="{Binding Hero, Converter={x:Static ObjectConverters.IsNull}}"
-                               Opacity="0.35" />
-
-                        <StackPanel VerticalAlignment="Bottom" Margin="24" Spacing="8">
+                        <StackPanel Grid.Column="0" Spacing="16">
                             <TextBlock Text="{Binding Title}"
-                                       FontSize="28"
+                                       FontSize="44"
                                        FontWeight="Bold"
+                                       TextWrapping="Wrap"
                                        Foreground="White" />
-                            <StackPanel Orientation="Horizontal" Spacing="16">
+
+                            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                <Border Classes="chip platform">
+                                    <TextBlock Text="{Binding PlatformName}" FontSize="13" FontWeight="SemiBold" />
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding Genres}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel ItemSpacing="8" LineSpacing="8" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <Border Classes="chip">
+                                                <TextBlock Text="{Binding}" FontSize="13" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <TextBlock Text="{Binding RatingStars}"
                                            IsVisible="{Binding RatingStars, Converter={x:Static ObjectConverters.IsNotNull}}"
                                            VerticalAlignment="Center"
-                                           Foreground="White"
+                                           Margin="6,0,0,0"
                                            Opacity="0.85"
                                            ToolTip.Tip="{Binding RatingTooltip}" />
-                                <Button Content="GOG.com"
-                                        Classes="link"
-                                        Command="{Binding OpenStorePageCommand}" />
-                                <Button Content="Forum"
-                                        Classes="link"
-                                        Command="{Binding OpenForumCommand}"
-                                        IsVisible="{Binding ForumLink, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            </WrapPanel>
+
+                            <StackPanel Spacing="6" IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <TextBlock Text="{Binding Description}"
+                                           FontSize="16"
+                                           LineHeight="26"
+                                           TextWrapping="Wrap"
+                                           TextTrimming="CharacterEllipsis"
+                                           MaxLines="{Binding DescriptionMaxLines}" />
+                                <Button Classes="link"
+                                        Content="{Binding DescriptionToggleText}"
+                                        Command="{Binding ToggleDescriptionCommand}"
+                                        IsVisible="{Binding HasLongDescription}" />
                             </StackPanel>
-                        </StackPanel>
-                    </Panel>
 
-                    <StackPanel Margin="24,20" Spacing="14">
+                            <!-- Actions. Play when it can; otherwise Install, or Cancel mid-download. -->
+                            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+                                <Button Classes="action accent"
+                                        Command="{Binding PlayCommand}"
+                                        IsVisible="{Binding CanPlay}">
+                                    <TextBlock Text="▶  Play" />
+                                </Button>
+                                <Button Classes="action accent"
+                                        Content="Install"
+                                        Command="{Binding InstallCommand}">
+                                    <Button.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="!IsInstalled" />
+                                            <Binding Path="!IsDownloading" />
+                                        </MultiBinding>
+                                    </Button.IsVisible>
+                                </Button>
+                                <Button Classes="action"
+                                        Content="Cancel"
+                                        Command="{Binding CancelCommand}"
+                                        IsVisible="{Binding IsDownloading}" />
+                                <Button Classes="action"
+                                        Content="≣  Play with logs"
+                                        ToolTip.Tip="Start the game and keep everything it prints in a log file"
+                                        Command="{Binding PlayWithLogsCommand}"
+                                        IsVisible="{Binding CanPlay}" />
 
-                        <TextBlock Text="{Binding Platforms}" Opacity="0.6" FontSize="12" />
+                                <Button Classes="icon" Content="⋮" ToolTip.Tip="More">
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                            <MenuItem Header="Verify and repair"
+                                                      Command="{Binding InstallCommand}"
+                                                      IsVisible="{Binding IsInstalled}" />
+                                            <MenuItem Header="Show in file manager"
+                                                      Command="{Binding RevealInstallCommand}"
+                                                      IsVisible="{Binding IsInstalled}" />
+                                            <MenuItem Header="Open last log"
+                                                      Command="{Binding OpenLogCommand}"
+                                                      IsVisible="{Binding HasLog}" />
+                                            <MenuItem Header="Uninstall…"
+                                                      Command="{Binding ConfirmUninstallCommand}"
+                                                      IsVisible="{Binding WasInstalledBefore}"
+                                                      IsEnabled="{Binding !IsDownloading}" />
+                                            <Separator />
+                                            <MenuItem Header="Store page" Command="{Binding OpenStorePageCommand}" />
+                                            <MenuItem Header="Forum"
+                                                      Command="{Binding OpenForumCommand}"
+                                                      IsVisible="{Binding ForumLink, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
 
-                        <ProgressBar IsIndeterminate="True"
-                                     Height="3"
-                                     IsVisible="{Binding IsResolving}" />
+                                <!-- Settings: only Windows builds on macOS/Linux have anything to set. -->
+                                <Button Classes="icon"
+                                        Content="⚙"
+                                        ToolTip.Tip="How this game runs"
+                                        IsVisible="{Binding NeedsRunner}">
+                                    <Button.Flyout>
+                                        <Flyout Placement="BottomEdgeAlignedLeft">
+                                            <StackPanel Spacing="8" MinWidth="260">
+                                                <TextBlock Text="RUN WITH" FontSize="10" Opacity="0.6" />
+                                                <ComboBox ItemsSource="{Binding Runners}"
+                                                          SelectedItem="{Binding SelectedRunner}"
+                                                          IsVisible="{Binding !HasNoRunner}"
+                                                          HorizontalAlignment="Stretch">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="launching:WindowsRunner">
+                                                            <TextBlock Text="{Binding DisplayName}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <TextBlock IsVisible="{Binding HasNoRunner}"
+                                                           TextWrapping="Wrap"
+                                                           MaxWidth="260"
+                                                           Text="Install CrossOver or Wine to play Windows games on this computer." />
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
 
-                        <TextBlock Text="{Binding BuildLabel}"
-                                   FontSize="11"
-                                   Opacity="0.55"
-                                   TextWrapping="Wrap"
-                                   IsVisible="{Binding BuildLabel, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-                        <TextBlock Text="{Binding Summary}"
-                                   TextWrapping="Wrap"
-                                   IsVisible="{Binding Summary, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-                        <Border Background="#18808080" CornerRadius="4" Padding="10"
-                                IsVisible="{Binding InstallPath, Converter={x:Static ObjectConverters.IsNotNull}}">
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="Installs to" FontSize="11" Opacity="0.6" />
-                                <SelectableTextBlock Text="{Binding InstallPath}" FontSize="11" TextWrapping="Wrap" />
+                                <Button Classes="icon"
+                                        Content="{Binding FavoriteGlyph}"
+                                        ToolTip.Tip="{Binding FavoriteTip}"
+                                        Command="{Binding ToggleFavoriteCommand}" />
                             </StackPanel>
-                        </Border>
 
-                        <TextBlock Text="Installing again verifies and repairs the existing files."
-                                   FontSize="11"
-                                   Opacity="0.6"
-                                   TextWrapping="Wrap"
-                                   IsVisible="{Binding WasInstalledBefore}" />
+                            <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsResolving}" />
 
-                        <TextBlock Text="{Binding PlayTaskDescription}"
-                                   FontSize="11"
-                                   Opacity="0.5"
-                                   IsVisible="{Binding CanPlay}" />
-
-                        <!-- Windows builds on macOS/Linux start through Wine or CrossOver. -->
-                        <StackPanel Spacing="6" IsVisible="{Binding NeedsRunner}">
-                            <TextBlock Text="RUN WITH" FontSize="10" Opacity="0.5" />
-                            <ComboBox ItemsSource="{Binding Runners}"
-                                      SelectedItem="{Binding SelectedRunner}"
-                                      IsVisible="{Binding !HasNoRunner}"
-                                      MinWidth="240">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate x:DataType="launching:WindowsRunner">
-                                        <TextBlock Text="{Binding DisplayName}" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
                             <TextBlock IsVisible="{Binding HasNoRunner}"
                                        TextWrapping="Wrap"
-                                       FontSize="12"
-                                       Opacity="0.7"
+                                       Opacity="0.8"
                                        Text="This is a Windows game. Install CrossOver or Wine to play it on this computer." />
-                        </StackPanel>
 
-                        <!-- Uninstall is destructive, so it asks first rather than opening a dialog. -->
-                        <StackPanel Spacing="8" IsVisible="{Binding WasInstalledBefore}">
-
-                            <Button Content="Uninstall"
-                                    Command="{Binding ConfirmUninstallCommand}"
-                                    IsVisible="{Binding !IsConfirmingUninstall}"
-                                    IsEnabled="{Binding !IsDownloading}" />
-
-                            <StackPanel Spacing="6" IsVisible="{Binding IsConfirmingUninstall}">
-                                <TextBlock TextWrapping="Wrap" FontSize="12">
+                            <!-- Uninstall is destructive, so it asks first rather than opening a dialog. -->
+                            <StackPanel Spacing="8" IsVisible="{Binding IsConfirmingUninstall}">
+                                <TextBlock TextWrapping="Wrap">
                                     <Run Text="Delete this install?" />
                                     <Run Text="{Binding InstalledSize}" FontWeight="SemiBold" />
                                     <Run Text="will be freed." />
@@ -297,71 +312,470 @@
                                 </StackPanel>
                             </StackPanel>
 
+                            <StackPanel Spacing="6" IsVisible="{Binding ProgressText, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}" Height="6"
+                                             IsVisible="{Binding IsDownloading}" />
+                                <SelectableTextBlock Text="{Binding ProgressText}" FontSize="12" Opacity="0.8" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding Error}"
+                                       Foreground="#F08080"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
                         </StackPanel>
 
-                        <StackPanel Spacing="6" IsVisible="{Binding ProgressText, Converter={x:Static ObjectConverters.IsNotNull}}">
-                            <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}" Height="6" />
-                            <TextBlock Text="{Binding ProgressText}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" />
+                        <!-- Screenshot carousel: one large, the rest as thumbnails underneath. -->
+                        <StackPanel Grid.Column="1" Spacing="10" IsVisible="{Binding HasScreenshots}" VerticalAlignment="Top">
+                            <Border CornerRadius="10" ClipToBounds="True" Background="#40000000">
+                                <controls:AspectRatioDecorator Ratio="0.5625">
+                                    <Panel>
+                                        <Image Source="{Binding LargeScreenshot}"
+                                               Stretch="UniformToFill"
+                                               RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                        <Button Classes="icon"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Top"
+                                                Margin="12"
+                                                FontSize="12"
+                                                FontWeight="Bold"
+                                                Width="52"
+                                                Content="GOG"
+                                                ToolTip.Tip="Open the store page"
+                                                Command="{Binding OpenStorePageCommand}" />
+                                        <Button Classes="icon"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Bottom"
+                                                Margin="12"
+                                                Width="36"
+                                                Height="36"
+                                                FontSize="12"
+                                                Content="{Binding SlideshowGlyph}"
+                                                ToolTip.Tip="{Binding SlideshowTip}"
+                                                Command="{Binding ToggleSlideshowCommand}" />
+                                    </Panel>
+                                </controls:AspectRatioDecorator>
+                            </Border>
+
+                            <ListBox Classes="thumbs"
+                                     Background="Transparent"
+                                     ItemsSource="{Binding Screenshots}"
+                                     SelectedItem="{Binding SelectedScreenshot}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ScreenshotItem">
+                                        <Border Width="128" Height="72" CornerRadius="4" ClipToBounds="True" Background="#30FFFFFF">
+                                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </StackPanel>
+                    </Grid>
 
-                        <TextBlock Text="{Binding Error}"
-                                   Foreground="#E06C6C"
-                                   TextWrapping="Wrap"
-                                   IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <!-- Tabbed panel. -->
+                    <Border Background="#B3181B1F" CornerRadius="12" Padding="36,16,36,32">
+                        <StackPanel Spacing="20">
 
-                        <!-- Activity: achievement unlocks, grouped by day, most recent first. -->
-                        <StackPanel Spacing="10" Margin="0,16,0,0">
-                            <TextBlock Text="ACTIVITY" FontSize="11" Opacity="0.5" />
+                            <Border BorderBrush="#26FFFFFF" BorderThickness="0,0,0,1">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Content="Info"
+                                            Classes="tab"
+                                            Classes.active="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Info}}"
+                                            Command="{Binding SetTabCommand}"
+                                            CommandParameter="{x:Static vm:DetailTab.Info}" />
+                                    <Button Content="Installation"
+                                            Classes="tab"
+                                            Classes.active="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Installation}}"
+                                            Command="{Binding SetTabCommand}"
+                                            CommandParameter="{x:Static vm:DetailTab.Installation}" />
+                                    <Button Content="Achievements"
+                                            Classes="tab"
+                                            Classes.active="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Achievements}}"
+                                            Command="{Binding SetTabCommand}"
+                                            CommandParameter="{x:Static vm:DetailTab.Achievements}" />
+                                    <Button Content="System requirements"
+                                            Classes="tab"
+                                            Classes.active="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Requirements}}"
+                                            Command="{Binding SetTabCommand}"
+                                            CommandParameter="{x:Static vm:DetailTab.Requirements}" />
+                                    <Button Content="Extras"
+                                            Classes="tab"
+                                            Classes.active="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Extras}}"
+                                            Command="{Binding SetTabCommand}"
+                                            CommandParameter="{x:Static vm:DetailTab.Extras}" />
+                                </StackPanel>
+                            </Border>
 
-                            <TextBlock Text="Loading…"
-                                       Opacity="0.6"
-                                       IsVisible="{Binding IsLoadingActivity}" />
+                            <Panel>
 
-                            <TextBlock Text="No achievements unlocked yet." Opacity="0.6">
-                                <TextBlock.IsVisible>
-                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                        <Binding Path="!IsLoadingActivity" />
-                                        <Binding Path="!HasActivity" />
-                                    </MultiBinding>
-                                </TextBlock.IsVisible>
-                            </TextBlock>
+                                <!-- Info: details on the left, recent achievements on the right. -->
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="56"
+                                      IsVisible="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Info}}">
 
-                            <ItemsControl ItemsSource="{Binding ActivityGroups}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:AchievementActivityGroup">
-                                        <StackPanel Spacing="6" Margin="0,0,0,14">
-                                            <TextBlock FontSize="13">
-                                                <Run Text="{Binding Summary}" />
-                                                <Run Text=" · " Foreground="Gray" />
-                                                <Run Text="{Binding RelativeTime}" Foreground="Gray" />
-                                            </TextBlock>
-                                            <ItemsControl ItemsSource="{Binding Items}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <StackPanel Orientation="Horizontal" Spacing="8" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:AchievementActivityItem">
-                                                        <Border Width="40" Height="40" CornerRadius="4"
-                                                                Background="#28808080"
-                                                                ToolTip.Tip="{Binding Name}">
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Details" Classes="heading" />
+
+                                        <Border Classes="row" IsVisible="{Binding Developer, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Developer" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Developer}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row" IsVisible="{Binding Publisher, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Publisher" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Publisher}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row" IsVisible="{Binding ReleaseDate, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Release date" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding ReleaseDate}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row" IsVisible="{Binding IsInstalled}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Installed platform" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding PlatformName}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Time played" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding TimePlayed, TargetNullValue='Never'}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Last played" />
+                                                <TextBlock Grid.Column="1" Classes="value"
+                                                           Text="{Binding LastPlayed, TargetNullValue='Not from Goggles yet'}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row" IsVisible="{Binding Features, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Features" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding Features}" />
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Spacing="12">
+                                        <TextBlock Text="Recent achievements" Classes="heading" />
+
+                                        <TextBlock Text="Loading…" Opacity="0.6" IsVisible="{Binding IsLoadingActivity}" />
+
+                                        <TextBlock Text="No achievements unlocked yet." Opacity="0.6">
+                                            <TextBlock.IsVisible>
+                                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                    <Binding Path="!IsLoadingActivity" />
+                                                    <Binding Path="!HasActivity" />
+                                                </MultiBinding>
+                                            </TextBlock.IsVisible>
+                                        </TextBlock>
+
+                                        <ItemsControl ItemsSource="{Binding ActivityGroups}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:AchievementActivityGroup">
+                                                    <StackPanel Spacing="8" Margin="0,0,0,16">
+                                                        <TextBlock FontSize="14">
+                                                            <Run Text="{Binding Summary}" />
+                                                            <Run Text=" · " Foreground="Gray" />
+                                                            <Run Text="{Binding RelativeTime}" Foreground="Gray" />
+                                                        </TextBlock>
+                                                        <ItemsControl ItemsSource="{Binding Items}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel ItemSpacing="8" LineSpacing="8" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:AchievementActivityItem">
+                                                                    <Border Width="48" Height="48" CornerRadius="6" ClipToBounds="True"
+                                                                            Background="#28808080"
+                                                                            ToolTip.Tip="{Binding Name}">
+                                                                        <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Installation: what is (or would be) on disk, and how it runs. -->
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="56"
+                                      IsVisible="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Installation}}">
+
+                                    <StackPanel Grid.Column="0">
+                                        <Border Classes="row">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Size" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding SizeText, TargetNullValue='…'}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Download" />
+                                                <TextBlock Grid.Column="1" Classes="value">
+                                                    <Run Text="{Binding DownloadSize, TargetNullValue='…'}" />
+                                                    <Run Text="·" Foreground="Gray" />
+                                                    <Run Text="{Binding FileCount, TargetNullValue='…'}" />
+                                                    <Run Text="files" />
+                                                </TextBlock>
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Version" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding VersionName, TargetNullValue='—'}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row" IsVisible="{Binding BuildId, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Build" />
+                                                <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding BuildId}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row" IsVisible="{Binding InstallPath, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <TextBlock Classes="label" Text="Install path" />
+                                                <SelectableTextBlock Grid.Column="1" Classes="value"
+                                                                     Text="{Binding InstallPath}"
+                                                                     TextWrapping="NoWrap"
+                                                                     TextTrimming="PathSegmentEllipsis"
+                                                                     ToolTip.Tip="{Binding InstallPath}" />
+                                                <Button Grid.Column="2" Content="Show" Margin="12,0,0,0" Padding="10,2"
+                                                        Command="{Binding RevealInstallCommand}"
+                                                        IsVisible="{Binding IsInstalled}" />
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1">
+                                        <Border Classes="row">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Platform" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding PlatformName}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Status" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="Installed" IsVisible="{Binding IsInstalled}" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="Not installed" IsVisible="{Binding !IsInstalled}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row" IsVisible="{Binding RunnerKind, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Runs with" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding RunnerKind}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row" IsVisible="{Binding RunnerBottle, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="{Binding RunnerBottleLabel}" />
+                                                <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding RunnerBottle}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Classes="row" IsVisible="{Binding CanPlay}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Classes="label" Text="Starts" />
+                                                <TextBlock Grid.Column="1" Classes="value" Text="{Binding PlayLabel}" />
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Achievements: every one, two to a row, locked ones dimmed. -->
+                                <StackPanel Spacing="16"
+                                            IsVisible="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Achievements}}">
+
+                                    <TextBlock FontSize="15" IsVisible="{Binding HasAnyAchievements}">
+                                        <Run Text="{Binding AchievementsUnlocked}" FontWeight="SemiBold" />
+                                        <Run Text="of" />
+                                        <Run Text="{Binding AchievementsTotal}" FontWeight="SemiBold" />
+                                        <Run Text="unlocked" />
+                                    </TextBlock>
+
+                                    <TextBlock Text="Loading…" Opacity="0.6" IsVisible="{Binding IsLoadingProgress}" />
+
+                                    <TextBlock Text="This game has no achievements." Opacity="0.6">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding Path="!IsLoadingActivity" />
+                                                <Binding Path="!HasAnyAchievements" />
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
+
+                                    <ItemsControl ItemsSource="{Binding AllAchievements}" Margin="0,0,-16,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <!-- As many columns as fit — three on a wide window, one on a narrow one. -->
+                                                <controls:TileWrapPanel MinItemWidth="400" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.Styles>
+                                            <Style Selector="Border.locked">
+                                                <Setter Property="Opacity" Value="0.45" />
+                                            </Style>
+                                            <Style Selector="TextBlock.secret">
+                                                <Setter Property="FontStyle" Value="Italic" />
+                                            </Style>
+                                        </ItemsControl.Styles>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:AchievementProgressItem">
+                                                <Border Background="#E6252A2E" CornerRadius="10" Padding="18,16" Margin="0,0,16,16"
+                                                        Classes.locked="{Binding !IsUnlocked}">
+                                                    <Grid ColumnDefinitions="72,*" ColumnSpacing="18">
+                                                        <Border Grid.Column="0" Width="72" Height="72" CornerRadius="8"
+                                                                ClipToBounds="True" Background="#30000000" VerticalAlignment="Center">
                                                             <Image Source="{Binding Icon}" Stretch="UniformToFill" />
                                                         </Border>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                                            <TextBlock Text="{Binding Name}"
+                                                                       FontSize="18"
+                                                                       FontWeight="SemiBold"
+                                                                       TextWrapping="Wrap"
+                                                                       Classes.secret="{Binding IsSecret}" />
+                                                            <TextBlock Text="{Binding Description}"
+                                                                       FontSize="14"
+                                                                       Opacity="0.8"
+                                                                       TextWrapping="Wrap"
+                                                                       IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                            <TextBlock FontSize="14"
+                                                                       Opacity="0.75"
+                                                                       TextWrapping="Wrap"
+                                                                       Text="{Binding Footnote}"
+                                                                       IsVisible="{Binding Footnote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <!-- System requirements, for the platform this page installs. -->
+                                <StackPanel Spacing="24"
+                                            IsVisible="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Requirements}}">
+
+                                    <TextBlock Text="Loading…" Opacity="0.6" IsVisible="{Binding IsLoadingCatalog}" />
+
+                                    <TextBlock Opacity="0.7">
+                                        <Run Text="GOG lists no system requirements for" />
+                                        <Run Text="{Binding PlatformName}" />
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding Path="!IsLoadingCatalog" />
+                                                <Binding Path="!HasRequirements" />
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
+
+                                    <ItemsControl ItemsSource="{Binding Requirements}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RequirementGroup">
+                                                <StackPanel Margin="0,0,0,24">
+                                                    <TextBlock Text="{Binding Title}" Classes="heading" />
+                                                    <ItemsControl ItemsSource="{Binding Items}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="catalog:Requirement">
+                                                                <Border Classes="row">
+                                                                    <Grid ColumnDefinitions="Auto,*">
+                                                                        <TextBlock Classes="label" Text="{Binding Name}" />
+                                                                        <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding Value}" />
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <!-- Extras: owned DLC, then goodies, each downloadable on its own. -->
+                                <StackPanel Spacing="16"
+                                            IsVisible="{Binding ActiveTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:DetailTab.Extras}}">
+
+                                    <TextBlock Text="Loading…" Opacity="0.6" IsVisible="{Binding IsLoadingDetails}" />
+
+                                    <StackPanel Spacing="6" IsVisible="{Binding HasOwnedDlcs}">
+                                        <TextBlock Text="Owned DLC" Classes="heading" />
+                                        <ItemsControl ItemsSource="{Binding OwnedDlcs}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <Border Classes="row">
+                                                        <TextBlock Text="{Binding}" FontSize="15" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="6" IsVisible="{Binding HasExtras}">
+                                        <TextBlock Text="Goodies" Classes="heading" />
+                                        <TextBlock FontSize="12" Opacity="0.6">
+                                            <Run Text="Saved to" />
+                                            <Run Text="{Binding ExtrasDirectory}" />
+                                        </TextBlock>
+                                        <ItemsControl ItemsSource="{Binding Extras}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:GameExtraItem">
+                                                    <Border Classes="row">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                                                                <TextBlock Text="{Binding Name}" FontSize="15" TextWrapping="Wrap" />
+                                                                <TextBlock Text="{Binding Detail}" FontSize="12" Opacity="0.6" />
+                                                                <TextBlock Text="{Binding Status}"
+                                                                           FontSize="12"
+                                                                           Opacity="0.75"
+                                                                           TextWrapping="Wrap"
+                                                                           IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                                <Button Content="Show"
+                                                                        Command="{Binding RevealCommand}"
+                                                                        IsVisible="{Binding SavedPath, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                                <Button Content="Download" Command="{Binding DownloadCommand}" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <TextBlock Text="This game has no extras." Opacity="0.6">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding Path="!IsLoadingDetails" />
+                                                <Binding Path="!HasExtras" />
+                                                <Binding Path="!HasOwnedDlcs" />
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
+                                </StackPanel>
+
+                            </Panel>
                         </StackPanel>
+                    </Border>
 
-                    </StackPanel>
                 </StackPanel>
-            </Grid>
-        </ScrollViewer>
-
-    </DockPanel>
+            </ScrollViewer>
+        </Panel>
+    </ThemeVariantScope>
 
 </UserControl>

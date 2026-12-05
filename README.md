@@ -13,11 +13,11 @@ Avalonia UI, and built from scratch down to the download and manifest engine.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/game-overview.png" alt="A game's page: build size, install location, the CrossOver bottle it runs with, and recent achievement activity"></td>
-    <td width="50%"><img src="docs/screenshots/achievements.png" alt="The My progress tab: unlocked achievements with when they were earned, and locked and hidden ones below"></td>
+    <td width="50%"><img src="docs/screenshots/game-page.png" alt="A game's page: title, genres and description over the game's art, a screenshot carousel, and an Info tab with developer, release date, time played and recent achievements"></td>
+    <td width="50%"><img src="docs/screenshots/achievements.png" alt="The Achievements tab: every achievement as a card with its rarity and when it was earned, locked and hidden ones dimmed"></td>
   </tr>
   <tr>
-    <td align="center">A game's page — install details and which runner it uses</td>
+    <td align="center">A game's page — store details, screenshots and play time</td>
     <td align="center">Achievements, as GOG has recorded them</td>
   </tr>
 </table>

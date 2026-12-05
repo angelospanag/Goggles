@@ -63,8 +63,10 @@ public sealed class CoverImageCache : IDisposable
     /// resolution rather than downscaled to tile size. Returns null if it cannot be fetched —
     /// same cosmetic-not-fatal contract as <see cref="LoadAsync"/>.
     /// </summary>
-    public Task<Bitmap?> LoadRawAsync(Uri? fullUrl, CancellationToken cancellationToken = default) =>
-        fullUrl is null ? Task.FromResult<Bitmap?>(null) : FetchAsync(fullUrl, decodeWidth: null, cancellationToken);
+    /// <param name="decodeWidth">Decode to this width instead — screenshot thumbnails are fetched at
+    /// 748 px but shown at a fraction of that, and thirty of them at full size add up.</param>
+    public Task<Bitmap?> LoadRawAsync(Uri? fullUrl, CancellationToken cancellationToken = default, int? decodeWidth = null) =>
+        fullUrl is null ? Task.FromResult<Bitmap?>(null) : FetchAsync(fullUrl, decodeWidth, cancellationToken);
 
     private async Task<Bitmap?> FetchAsync(Uri uri, int? decodeWidth, CancellationToken cancellationToken)
     {

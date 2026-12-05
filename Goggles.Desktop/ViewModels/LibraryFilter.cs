@@ -13,4 +13,7 @@ public enum LibraryFilter
     /// the filter that shows what is actually playable.
     /// </summary>
     Playable,
+
+    /// <summary>Games marked with the heart on their page. Kept locally; GOG has no such list.</summary>
+    Favorites,
 }

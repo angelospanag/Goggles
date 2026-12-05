@@ -88,6 +88,7 @@ public sealed class ManifestResolver
         return new ResolvedBuild
         {
             BuildId = build.BuildId ?? string.Empty,
+            VersionName = build.VersionName,
             Platform = manifest.Platform ?? options.Os,
             InstallDirectory = manifest.InstallDirectory,
             Files = files,

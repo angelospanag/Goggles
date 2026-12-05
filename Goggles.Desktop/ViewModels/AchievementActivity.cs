@@ -9,7 +9,7 @@ public sealed record AchievementActivityItem(string Name, Bitmap? Icon);
 /// Galaxy's "earned N achievements · 2 days ago" activity entries.</summary>
 public sealed record AchievementActivityGroup(string Summary, string RelativeTime, IReadOnlyList<AchievementActivityItem> Items);
 
-/// <summary>One entry in the "My progress" tab's full achievement list — locked or unlocked.
+/// <summary>One entry in the Achievements tab's full list — locked or unlocked.
 /// IsSecret means Name/Description/Icon are deliberately left unset: GOG hasn't revealed what this
 /// achievement is yet, and showing them would spoil it.</summary>
 public sealed record AchievementProgressItem(
@@ -18,4 +18,11 @@ public sealed record AchievementProgressItem(
     Bitmap? Icon,
     bool IsUnlocked,
     bool IsSecret,
-    string? RelativeUnlockedAt);
+    string? RelativeUnlockedAt,
+    string? RarityText = null)
+{
+    /// <summary>"Uncommon · 18.9% · unlocked 2 weeks ago", leaving out whatever is not known.</summary>
+    public string? Footnote =>
+        string.Join(" · ", new[] { RarityText, RelativeUnlockedAt is null ? null : $"unlocked {RelativeUnlockedAt}" }.OfType<string>())
+            is { Length: > 0 } text ? text : null;
+}

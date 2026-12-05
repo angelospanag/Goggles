@@ -1,5 +1,6 @@
 using System.Net;
 using Goggles.Core.Api.Auth;
+using Goggles.Core.Api.Catalog;
 using Goggles.Core.Api.ContentSystem;
 using Goggles.Core.Api.Embed;
 using Goggles.Core.Api.Gameplay;
@@ -25,6 +26,7 @@ public sealed class GogSession : IDisposable
     private readonly HttpClient _gameplayClient;
     private readonly HttpClient _contentSystemClient;
     private readonly HttpClient _cdnClient;
+    private readonly HttpClient _catalogClient;
 
     private GogSession(
         ITokenStore store,
@@ -54,6 +56,10 @@ public sealed class GogSession : IDisposable
         _cdnClient = CreateClient(decorateTransport: null);
         Cdn = new CdnClient(_cdnClient);
 
+        // The store catalogue is public: no bearer token, so nothing about the account goes with it.
+        _catalogClient = CreateClient(decorateTransport);
+        Catalog = new CatalogClient(_catalogClient);
+
         Manifests = new ManifestResolver(Builds, Cdn);
         Downloads = new DownloadEngine(_cdnClient, new SecureLinkProvider(SecureLinks), downloadOptions);
     }
@@ -79,6 +85,11 @@ public sealed class GogSession : IDisposable
 
     public CdnClient Cdn { get; }
 
+    public CatalogClient Catalog { get; }
+
+    /// <summary>Favourites and last-played times, which GOG does not keep.</summary>
+    public LocalGameState GameState { get; } = new();
+
     public ManifestResolver Manifests { get; }
 
     public DownloadEngine Downloads { get; }
@@ -101,6 +112,7 @@ public sealed class GogSession : IDisposable
         _gameplayClient.Dispose();
         _contentSystemClient.Dispose();
         _cdnClient.Dispose();
+        _catalogClient.Dispose();
         Stats.Dispose();
     }
 

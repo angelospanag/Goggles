@@ -107,6 +107,15 @@
                                             <Run Text="{Binding PlayableCount}" FontWeight="SemiBold" />
                                         </TextBlock>
                                     </Button>
+                                    <Button HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left"
+                                            Command="{Binding SetFilterCommand}"
+                                            CommandParameter="{x:Static vm:LibraryFilter.Favorites}">
+                                        <TextBlock>
+                                            <Run Text="Favourites" />
+                                            <Run Text="{Binding FavoriteCount}" FontWeight="SemiBold" />
+                                        </TextBlock>
+                                    </Button>
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>

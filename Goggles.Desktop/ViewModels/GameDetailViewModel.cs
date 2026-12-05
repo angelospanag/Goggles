@@ -1,10 +1,14 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Goggles.Core.Api;
 using Goggles.Core.Api.Auth;
+using Goggles.Core.Api.Catalog;
+using Goggles.Core.Api.Catalog.Models;
 using Goggles.Core.Api.Embed;
 using Goggles.Core.Api.Embed.Models;
 using Goggles.Core.Api.Gameplay.Models;
@@ -17,12 +21,23 @@ using Goggles.Desktop.Services;
 
 namespace Goggles.Desktop.ViewModels;
 
-/// <summary>Full-page detail view for the selected game: hero art, activity, and the install
-/// itself.</summary>
+/// <summary>Full-page detail view for the selected game: store text and screenshots, the install
+/// itself, achievements, system requirements and goodies.</summary>
 public partial class GameDetailViewModel : ViewModelBase
 {
     /// <summary>How often the progress bar is allowed to move, in milliseconds.</summary>
     private const long ProgressIntervalMs = 50;
+
+    /// <summary>Descriptions longer than this start folded, with "Show more".</summary>
+    private const int LongDescription = 420;
+
+    private const int CollapsedDescriptionLines = 5;
+
+    /// <summary>Thumbnails are shown about 140 px wide; twice that keeps them sharp on a Retina screen.</summary>
+    private const int ThumbnailDecodeWidth = 280;
+
+    /// <summary>How long each screenshot stays up while the carousel plays.</summary>
+    private static readonly TimeSpan SlideInterval = TimeSpan.FromSeconds(6);
 
     private readonly ManifestResolver _manifests;
     private readonly DownloadEngine _downloads;
@@ -31,7 +46,10 @@ public partial class GameDetailViewModel : ViewModelBase
     private readonly CoverImageCache _covers;
     private readonly GameStatsCache _stats;
     private readonly ITokenStore _tokens;
+    private readonly CatalogClient _catalog;
+    private readonly LocalGameState _gameState;
     private readonly Stopwatch _sinceLastProgress = new();
+    private readonly DispatcherTimer _slideTimer = new() { Interval = SlideInterval };
 
     private CancellationTokenSource? _cancellation;
     private ResolvedBuild? _build;
@@ -39,7 +57,7 @@ public partial class GameDetailViewModel : ViewModelBase
     private IReadOnlyList<Achievement> _allAchievementsRaw = [];
 
     [ObservableProperty]
-    public partial DetailTab ActiveTab { get; set; } = DetailTab.Overview;
+    public partial DetailTab ActiveTab { get; set; } = DetailTab.Info;
 
     [ObservableProperty]
     public partial Bitmap? Hero { get; set; }
@@ -68,12 +86,6 @@ public partial class GameDetailViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool IsInstalled { get; set; }
-
-    [ObservableProperty]
-    public partial string? Summary { get; set; }
-
-    [ObservableProperty]
-    public partial string? BuildLabel { get; set; }
 
     [ObservableProperty]
     public partial string? Error { get; set; }
@@ -117,8 +129,13 @@ public partial class GameDetailViewModel : ViewModelBase
         CoverImageCache covers,
         GameStatsCache stats,
         ITokenStore tokens,
-        RunnerPreferences runnerPreferences)
+        RunnerPreferences runnerPreferences,
+        CatalogClient catalog,
+        LocalGameState gameState)
     {
+        _catalog = catalog;
+        _gameState = gameState;
+        _slideTimer.Tick += (_, _) => NextScreenshot();
         Tile = tile;
         _manifests = manifests;
         _downloads = downloads;
@@ -130,6 +147,9 @@ public partial class GameDetailViewModel : ViewModelBase
         _tokens = tokens;
         _runnerPreferences = runnerPreferences;
     }
+
+    /// <summary>Raised when the heart is toggled, so the library's Favourites filter can follow.</summary>
+    public event EventHandler? FavoriteChanged;
 
     /// <summary>Raised after an install or an uninstall, so the library can restate what is on disk.</summary>
     public event EventHandler? InstallStateChanged;
@@ -143,23 +163,21 @@ public partial class GameDetailViewModel : ViewModelBase
 
     public string Title => Tile.Title;
 
-    public string Platforms => Tile.Platforms;
-
     public string? RatingStars => Tile.RatingStars;
 
     public string? RatingTooltip => Tile.RatingTooltip;
 
     public ObservableCollection<AchievementActivityGroup> ActivityGroups { get; } = [];
 
-    /// <summary>The "My progress" tab's full achievement list — locked and unlocked. Built lazily
-    /// the first time that tab is opened (see <see cref="OnActiveTabChanged"/>), not alongside the
-    /// Overview tab's activity feed: fetching every achievement's icon (not just unlocked ones)
-    /// is real extra cost that shouldn't be paid unless the tab is actually viewed.</summary>
+    /// <summary>The Achievements tab's full list — locked and unlocked. Built lazily the first time
+    /// that tab is opened (see <see cref="OnActiveTabChanged"/>), not alongside the Info tab's
+    /// activity feed: fetching every achievement's icon (not just unlocked ones) is real extra cost
+    /// that shouldn't be paid unless the tab is actually viewed.</summary>
     public ObservableCollection<AchievementProgressItem> AllAchievements { get; } = [];
 
     partial void OnActiveTabChanged(DetailTab value)
     {
-        if (value == DetailTab.Progress && AllAchievements.Count == 0 && _allAchievementsRaw.Count > 0)
+        if (value == DetailTab.Achievements && AllAchievements.Count == 0 && _allAchievementsRaw.Count > 0)
         {
             _ = BuildProgressListAsync();
         }
@@ -195,7 +213,11 @@ public partial class GameDetailViewModel : ViewModelBase
         string.Concat(Title.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim());
 
     [RelayCommand]
-    private void Back() => BackRequested?.Invoke(this, EventArgs.Empty);
+    private void Back()
+    {
+        StopSlideshow();
+        BackRequested?.Invoke(this, EventArgs.Empty);
+    }
 
     [RelayCommand]
     private void SetTab(DetailTab tab) => ActiveTab = tab;
@@ -223,6 +245,275 @@ public partial class GameDetailViewModel : ViewModelBase
         }
     }
 
+    // ---- Store text, people and dates, from the public catalogue ----
+
+    [ObservableProperty]
+    public partial string? Description { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsDescriptionExpanded { get; set; }
+
+    public bool HasLongDescription => Description is { Length: > LongDescription };
+
+    /// <summary>0 means unlimited, which is how Avalonia spells "expanded".</summary>
+    public int DescriptionMaxLines => HasLongDescription && !IsDescriptionExpanded ? CollapsedDescriptionLines : 0;
+
+    public string DescriptionToggleText => IsDescriptionExpanded ? "Show less" : "Show more";
+
+    partial void OnDescriptionChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasLongDescription));
+        OnPropertyChanged(nameof(DescriptionMaxLines));
+    }
+
+    partial void OnIsDescriptionExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(DescriptionMaxLines));
+        OnPropertyChanged(nameof(DescriptionToggleText));
+    }
+
+    [RelayCommand]
+    private void ToggleDescription() => IsDescriptionExpanded = !IsDescriptionExpanded;
+
+    public ObservableCollection<string> Genres { get; } = [];
+
+    [ObservableProperty]
+    public partial string? Developer { get; set; }
+
+    [ObservableProperty]
+    public partial string? Publisher { get; set; }
+
+    [ObservableProperty]
+    public partial string? ReleaseDate { get; set; }
+
+    [ObservableProperty]
+    public partial string? Features { get; set; }
+
+    [ObservableProperty]
+    public partial string? TimePlayed { get; set; }
+
+    [ObservableProperty]
+    public partial string? LastPlayed { get; set; }
+
+    /// <summary>The platform of the build this page installs, as people write it.</summary>
+    public string PlatformName => TargetOs switch
+    {
+        "osx" => "macOS",
+        "linux" => "Linux",
+        _ => "Windows",
+    };
+
+    // ---- System requirements ----
+
+    public ObservableCollection<RequirementGroup> Requirements { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasRequirements { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsLoadingCatalog { get; set; }
+
+    // ---- Screenshot carousel ----
+
+    public ObservableCollection<ScreenshotItem> Screenshots { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasScreenshots { get; set; }
+
+    [ObservableProperty]
+    public partial ScreenshotItem? SelectedScreenshot { get; set; }
+
+    /// <summary>The selected screenshot at full size; its thumbnail stands in until that arrives.</summary>
+    [ObservableProperty]
+    public partial Bitmap? LargeScreenshot { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSlideshowPlaying { get; set; } = true;
+
+    public string SlideshowGlyph => IsSlideshowPlaying ? "❚❚" : "▶";
+
+    public string SlideshowTip => IsSlideshowPlaying ? "Pause" : "Play slideshow";
+
+    partial void OnIsSlideshowPlayingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SlideshowGlyph));
+        OnPropertyChanged(nameof(SlideshowTip));
+        RestartSlideTimer();
+    }
+
+    partial void OnSelectedScreenshotChanged(ScreenshotItem? value)
+    {
+        LargeScreenshot = value?.Thumbnail;
+
+        // A choice made by hand gets the full interval before the carousel moves on.
+        RestartSlideTimer();
+
+        if (value is not null)
+        {
+            _ = LoadLargeScreenshotAsync(value);
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleSlideshow() => IsSlideshowPlaying = !IsSlideshowPlaying;
+
+    /// <summary>Stops the carousel's timer; called when the page is left, so a closed page does not
+    /// keep fetching screenshots in the background.</summary>
+    public void StopSlideshow()
+    {
+        _isClosed = true;
+        _slideTimer.Stop();
+    }
+
+    private bool _isClosed;
+
+    /// <summary>Set once the catalogue's background is showing, so gameDetails' blurrier copy
+    /// arriving later does not replace it.</summary>
+    private bool _hasCatalogHero;
+
+    private void RestartSlideTimer()
+    {
+        _slideTimer.Stop();
+
+        if (IsSlideshowPlaying && Screenshots.Count > 1 && !_isClosed)
+        {
+            _slideTimer.Start();
+        }
+    }
+
+    private void NextScreenshot()
+    {
+        if (Screenshots.Count == 0)
+        {
+            return;
+        }
+
+        var index = SelectedScreenshot is null ? -1 : Screenshots.IndexOf(SelectedScreenshot);
+        SelectedScreenshot = Screenshots[(index + 1) % Screenshots.Count];
+    }
+
+    private async Task LoadLargeScreenshotAsync(ScreenshotItem item)
+    {
+        var large = await _covers.LoadRawAsync(item.Screenshot.At(Screenshot.Large));
+
+        // The carousel may have moved on while this was downloading.
+        if (large is not null && ReferenceEquals(SelectedScreenshot, item))
+        {
+            LargeScreenshot = large;
+        }
+    }
+
+    // ---- Favourite ----
+
+    [ObservableProperty]
+    public partial bool IsFavorite { get; set; }
+
+    public string FavoriteGlyph => IsFavorite ? "♥" : "♡";
+
+    public string FavoriteTip => IsFavorite ? "Remove from favourites" : "Add to favourites";
+
+    partial void OnIsFavoriteChanged(bool value)
+    {
+        OnPropertyChanged(nameof(FavoriteGlyph));
+        OnPropertyChanged(nameof(FavoriteTip));
+    }
+
+    [RelayCommand]
+    private void ToggleFavorite()
+    {
+        IsFavorite = !IsFavorite;
+        _gameState.SetFavorite(Tile.Id, IsFavorite);
+        FavoriteChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ---- Installation tab ----
+
+    [ObservableProperty]
+    public partial string? VersionName { get; set; }
+
+    [ObservableProperty]
+    public partial string? BuildId { get; set; }
+
+    [ObservableProperty]
+    public partial string? DownloadSize { get; set; }
+
+    [ObservableProperty]
+    public partial string? FileCount { get; set; }
+
+    /// <summary>Installed size when on disk, otherwise what installing will take.</summary>
+    public string? SizeText => InstalledSize ?? (_build is null ? null : $"{Bytes(_build.TotalSize)} when installed");
+
+    partial void OnInstalledSizeChanged(string? value) => OnPropertyChanged(nameof(SizeText));
+
+    /// <summary>"CrossOver" or "Wine" — what a Windows build will be started through.</summary>
+    public string? RunnerKind => SelectedRunner switch
+    {
+        CrossOverRunner => "CrossOver",
+        WineRunner => "Wine",
+        _ => null,
+    };
+
+    public string? RunnerBottleLabel => SelectedRunner switch
+    {
+        CrossOverRunner => "CrossOver bottle",
+        WineRunner => "Wine prefix",
+        _ => null,
+    };
+
+    public string? RunnerBottle => SelectedRunner switch
+    {
+        CrossOverRunner crossOver => crossOver.Bottle,
+        WineRunner wine => wine.Prefix,
+        _ => null,
+    };
+
+    [RelayCommand]
+    private void RevealInstall()
+    {
+        if (InstallPath is { } path && Directory.Exists(path))
+        {
+            Reveal(path);
+        }
+    }
+
+    // ---- Play with logs ----
+
+    /// <summary>Where "Play with logs" writes, one file per game, replaced on each such launch.</summary>
+    public string LogPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create),
+        "Goggles",
+        "logs",
+        $"{Tile.Id}.log");
+
+    [ObservableProperty]
+    public partial bool HasLog { get; set; }
+
+    [RelayCommand]
+    private void OpenLog()
+    {
+        if (File.Exists(LogPath))
+        {
+            Process.Start(new ProcessStartInfo(LogPath) { UseShellExecute = true })?.Dispose();
+        }
+    }
+
+    /// <summary>Opens a folder in the system file manager. A macOS bundle is a folder too, and
+    /// <c>open</c> on it would start the game, so it is revealed instead.</summary>
+    private static void Reveal(string path)
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            var open = new ProcessStartInfo("open") { UseShellExecute = false };
+            open.ArgumentList.Add("-R");
+            open.ArgumentList.Add(path);
+            Process.Start(open)?.Dispose();
+        }
+        else
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
+        }
+    }
+
     public string? InstallPath { get; private set; }
 
     /// <summary>
@@ -230,8 +521,6 @@ public partial class GameDetailViewModel : ViewModelBase
     /// <see cref="IsInstalled"/>, which also becomes true the moment an install finishes.
     /// </summary>
     public bool WasInstalledBefore { get; private set; }
-
-    public string PlayTaskDescription => PlayLabel is { Length: > 0 } name ? $"Runs {name}" : string.Empty;
 
     /// <summary>
     /// GOG serves a build per platform. Prefer the one this machine can actually run; fall back to
@@ -255,9 +544,24 @@ public partial class GameDetailViewModel : ViewModelBase
     {
         IsResolving = true;
         Error = null;
-        Summary = null;
-        BuildLabel = null;
-        ActiveTab = DetailTab.Overview;
+        ActiveTab = DetailTab.Info;
+        Description = null;
+        IsDescriptionExpanded = false;
+        Genres.Clear();
+        Developer = null;
+        Publisher = null;
+        ReleaseDate = null;
+        Features = null;
+        TimePlayed = null;
+        Requirements.Clear();
+        HasRequirements = false;
+        Screenshots.Clear();
+        HasScreenshots = false;
+        SelectedScreenshot = null;
+        _hasCatalogHero = false;
+        IsFavorite = _gameState.IsFavorite(Tile.Id);
+        LastPlayed = _gameState.LastPlayed(Tile.Id) is { } lastPlayed ? RelativeTime.Format(lastPlayed) : null;
+        HasLog = File.Exists(LogPath);
         Hero = null;
         ActivityGroups.Clear();
         HasActivity = false;
@@ -273,12 +577,15 @@ public partial class GameDetailViewModel : ViewModelBase
 
         // Independent of the build resolve below, and of each other — a slow/failing details fetch
         // must never prevent the activity feed from loading, or vice versa.
+        TargetOs = ChooseOs(Tile.PlatformFlags);
+        OnPropertyChanged(nameof(PlatformName));
+
         _ = LoadDetailsAsync();
         _ = LoadActivityAsync();
+        _ = LoadCatalogAsync();
 
         try
         {
-            TargetOs = ChooseOs(Tile.PlatformFlags);
             LoadRunners();
             _build = await _manifests.ResolveAsync(
                 Tile.Id,
@@ -292,10 +599,11 @@ public partial class GameDetailViewModel : ViewModelBase
 
             await RefreshLaunchTargetAsync();
 
-            Summary =
-                $"{_build.Files.Count:N0} files · {Bytes(_build.TotalDownloadSize)} to download · " +
-                $"{Bytes(_build.TotalSize)} installed";
-            BuildLabel = $"Build {_build.BuildId} · {TargetOs}";
+            BuildId = _build.BuildId;
+            VersionName = _build.VersionName;
+            DownloadSize = Bytes(_build.TotalDownloadSize);
+            FileCount = $"{_build.Files.Count:N0}";
+            OnPropertyChanged(nameof(SizeText));
 
             OnPropertyChanged(nameof(InstallPath));
             OnPropertyChanged(nameof(WasInstalledBefore));
@@ -372,19 +680,37 @@ public partial class GameDetailViewModel : ViewModelBase
     private void Cancel() => _cancellation?.Cancel();
 
     [RelayCommand]
-    private async Task PlayAsync()
+    private Task PlayAsync() => LaunchAsync(withLog: false);
+
+    /// <summary>Starts the game with everything it and its runner print written to <see cref="LogPath"/>.</summary>
+    [RelayCommand]
+    private Task PlayWithLogsAsync() => LaunchAsync(withLog: true);
+
+    private async Task LaunchAsync(bool withLog)
     {
         if (_launchTarget is null)
         {
             return;
         }
 
+        Error = null;
+
         try
         {
             // Off the UI thread: starting a process can block briefly, and the window should not.
             var target = _launchTarget;
             var runner = NeedsRunner ? SelectedRunner : null;
-            await Task.Run(() => new GameLauncher().Launch(target, runner));
+            var logPath = withLog ? LogPath : null;
+            await Task.Run(() => new GameLauncher().Launch(target, runner, logPath));
+
+            _gameState.RecordPlayed(Tile.Id);
+            LastPlayed = RelativeTime.Format(DateTimeOffset.UtcNow);
+
+            if (withLog)
+            {
+                HasLog = true;
+                ProgressText = $"Logging to {LogPath}";
+            }
         }
         catch (Exception exception) when (exception is FileNotFoundException or InvalidOperationException
                                               or System.ComponentModel.Win32Exception)
@@ -432,6 +758,9 @@ public partial class GameDetailViewModel : ViewModelBase
         }
 
         UpdateCanPlay();
+        OnPropertyChanged(nameof(RunnerKind));
+        OnPropertyChanged(nameof(RunnerBottleLabel));
+        OnPropertyChanged(nameof(RunnerBottle));
     }
 
     /// <summary>Play needs a resolved play task, and for a Windows build, something to run it with.</summary>
@@ -556,7 +885,13 @@ public partial class GameDetailViewModel : ViewModelBase
             if (details.BackgroundImage is { Length: > 0 } backgroundImage &&
                 Uri.TryCreate(NormalizeImageUrl(backgroundImage) + ".jpg", UriKind.Absolute, out var heroUri))
             {
-                Hero = await _covers.LoadRawAsync(heroUri);
+                var hero = await _covers.LoadRawAsync(heroUri);
+
+                // The catalogue's sharper copy may have arrived first.
+                if (!_hasCatalogHero)
+                {
+                    Hero = hero;
+                }
             }
         }
         catch (Exception exception)
@@ -617,6 +952,7 @@ public partial class GameDetailViewModel : ViewModelBase
             }
 
             var stats = await _stats.GetStatsAsync(Tile.Id, parsedUserId);
+            TimePlayed = stats.HasPlaytime ? FormatPlaytime(stats.PlaytimeMinutes) : null;
             await BuildActivityGroupsAsync(stats.UnlockedAchievements);
             HasActivity = ActivityGroups.Count > 0;
 
@@ -626,7 +962,7 @@ public partial class GameDetailViewModel : ViewModelBase
 
             // The user may already be sitting on the Progress tab (e.g. switched there while this
             // was still loading) — OnActiveTabChanged only fires on a *change*, so build it here too.
-            if (ActiveTab == DetailTab.Progress && AllAchievements.Count == 0)
+            if (ActiveTab == DetailTab.Achievements && AllAchievements.Count == 0)
             {
                 await BuildProgressListAsync();
             }
@@ -673,7 +1009,7 @@ public partial class GameDetailViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Builds the "My progress" tab's full achievement list, fetching an icon for every entry —
+    /// Builds the Achievements tab's full achievement list, fetching an icon for every entry —
     /// not just unlocked ones, unlike <see cref="BuildActivityGroupsAsync"/>. Never surfaces its
     /// own errors, for the same reason <see cref="LoadDetailsAsync"/>/<see cref="LoadActivityAsync"/>
     /// don't: it runs unawaited from <see cref="OnActiveTabChanged"/>.
@@ -696,7 +1032,8 @@ public partial class GameDetailViewModel : ViewModelBase
                         Icon: null,
                         IsUnlocked: false,
                         IsSecret: true,
-                        RelativeUnlockedAt: null);
+                        RelativeUnlockedAt: null,
+                        RarityText: RarityText(achievement));
                 }
 
                 var iconUrl = unlocked ? achievement.ImageUrlUnlocked : achievement.ImageUrlLocked;
@@ -712,7 +1049,8 @@ public partial class GameDetailViewModel : ViewModelBase
                     Icon: icon,
                     IsUnlocked: unlocked,
                     IsSecret: false,
-                    RelativeUnlockedAt: unlocked ? RelativeTime.Format(achievement.UnlockedAt!.Value) : null);
+                    RelativeUnlockedAt: unlocked ? RelativeTime.Format(achievement.UnlockedAt!.Value) : null,
+                    RarityText: RarityText(achievement));
             }));
 
             foreach (var item in items)
@@ -729,6 +1067,111 @@ public partial class GameDetailViewModel : ViewModelBase
             IsLoadingProgress = false;
         }
     }
+
+    /// <summary>
+    /// Fetches the store's description, people, genres, screenshots and system requirements.
+    /// Independent of everything else on the page, and silent on failure for the same reason as
+    /// <see cref="LoadDetailsAsync"/>: the page works without any of it.
+    /// </summary>
+    private async Task LoadCatalogAsync()
+    {
+        IsLoadingCatalog = true;
+        try
+        {
+            if (await _catalog.GetProductAsync(Tile.Id) is not { } product)
+            {
+                return;
+            }
+
+            Description = product.Description;
+
+            // Galaxy's own background is the same art as gameDetails' but far less compressed; it
+            // replaces the one LoadDetailsAsync may already have shown.
+            if (product.BackgroundImage is { } background && await _covers.LoadRawAsync(background) is { } sharper)
+            {
+                _hasCatalogHero = true;
+                Hero = sharper;
+            }
+
+            Developer = product.Developers.Count > 0 ? string.Join(", ", product.Developers) : null;
+            Publisher = product.Publisher;
+            Features = product.Features.Count > 0 ? string.Join(", ", product.Features) : null;
+
+            // The original release in the publisher's zone; its calendar day is what the store
+            // shows, so it is not converted to local time.
+            ReleaseDate = product.ReleasedAt?.DateTime.ToString("MMMM d, yyyy", CultureInfo.CurrentCulture);
+
+            foreach (var genre in product.Genres)
+            {
+                Genres.Add(genre);
+            }
+
+            if (product.RequirementsFor(TargetOs) is { } requirements)
+            {
+                foreach (var set in requirements.Sets)
+                {
+                    var title = set.Type switch
+                    {
+                        "minimum" => "Minimum",
+                        "recommended" => "Recommended",
+                        var other => CultureInfo.CurrentCulture.TextInfo.ToTitleCase(other),
+                    };
+                    Requirements.Add(new RequirementGroup(title, set.Items));
+                }
+            }
+
+            HasRequirements = Requirements.Count > 0;
+
+            foreach (var screenshot in product.Screenshots)
+            {
+                Screenshots.Add(new ScreenshotItem(screenshot));
+            }
+
+            HasScreenshots = Screenshots.Count > 0;
+            if (HasScreenshots)
+            {
+                SelectedScreenshot = Screenshots[0];
+            }
+
+            // Thumbnails load together, throttled by the image cache; each appears as it lands.
+            await Task.WhenAll(Screenshots.Select(async item =>
+            {
+                item.Thumbnail = await _covers.LoadRawAsync(
+                    item.Screenshot.At(Screenshot.Card),
+                    decodeWidth: ThumbnailDecodeWidth);
+
+                if (ReferenceEquals(item, SelectedScreenshot) && LargeScreenshot is null)
+                {
+                    LargeScreenshot = item.Thumbnail;
+                }
+            }));
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"[GameDetailViewModel] catalogue failed for {Tile.Id}: {exception}");
+        }
+        finally
+        {
+            IsLoadingCatalog = false;
+        }
+    }
+
+    /// <summary>"Uncommon · 18.9%", from GOG's own banding of how many players have it.</summary>
+    private static string? RarityText(Achievement achievement) => (achievement.RarityLevel, achievement.Rarity) switch
+    {
+        ({ Length: > 0 } level, { } percent) => $"{level} · {percent.ToString("0.#", CultureInfo.CurrentCulture)}%",
+        ({ Length: > 0 } level, null) => level,
+        (_, { } percent) => $"{percent.ToString("0.#", CultureInfo.CurrentCulture)}%",
+        _ => null,
+    };
+
+    private static string FormatPlaytime(int minutes) => minutes switch
+    {
+        < 1 => "Less than a minute",
+        1 => "1 minute",
+        < 60 => $"{minutes} minutes",
+        _ => $"{(minutes / 60.0).ToString("0.#", CultureInfo.CurrentCulture)} hours",
+    };
 
     /// <summary>
     /// Throttled: a large build reports thousands of chunks, and repainting for each one would cost
@@ -777,5 +1220,4 @@ public partial class GameDetailViewModel : ViewModelBase
 
     partial void OnIsDownloadingChanged(bool value) => InstallCommand.NotifyCanExecuteChanged();
 
-    partial void OnPlayLabelChanged(string? value) => OnPropertyChanged(nameof(PlayTaskDescription));
 }
