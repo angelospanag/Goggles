@@ -18,12 +18,32 @@ public sealed class SaveLocationResolver
 {
     private readonly IReadOnlyDictionary<string, string> _roots;
 
-    private SaveLocationResolver(IReadOnlyDictionary<string, string> roots) => _roots = roots;
+    private SaveLocationResolver(IReadOnlyDictionary<string, string> roots, string? scope = null)
+    {
+        _roots = roots;
+        Scope = scope;
+    }
 
     /// <summary>
-    /// The resolver for a build of <paramref name="os"/> running natively here, or null when it would
-    /// run through Wine — its saves live inside the prefix, which is not mapped yet.
+    /// Which copy of the game's saves this resolves to, when there can be more than one: the Windows
+    /// profile, since each Wine prefix or CrossOver bottle holds its own. Null for a native build.
+    /// The sync record is kept per scope, so moving a game between bottles cannot make one bottle's
+    /// untouched saves look newer than the cloud's.
     /// </summary>
+    public string? Scope { get; }
+
+    /// <summary>
+    /// The resolver for a build of <paramref name="os"/> started the way Goggles starts it: through
+    /// <paramref name="runner"/>, whose prefix holds a Windows build's saves, or natively. Null when
+    /// that cannot be mapped — a Windows build with no runner off Windows, or a runner whose prefix
+    /// is not known.
+    /// </summary>
+    public static SaveLocationResolver? ForBuild(string os, string installPath, Launching.WindowsRunner? runner) =>
+        runner is null
+            ? ForNativeBuild(os, installPath)
+            : os == "windows" && runner.UserProfile is { } profile ? ForWindows(installPath, profile) : null;
+
+    /// <summary>The resolver for a build of <paramref name="os"/> running natively here, or null.</summary>
     public static SaveLocationResolver? ForNativeBuild(string os, string installPath) => os switch
     {
         "osx" when OperatingSystem.IsMacOS() => ForMac(installPath),
@@ -60,7 +80,7 @@ public sealed class SaveLocationResolver
             ["APPLICATION_DATA_LOCAL_LOW"] = Path.Combine(appData, "LocalLow"),
             ["DOCUMENTS"] = Path.Combine(userProfile, "Documents"),
             ["SAVED_GAMES"] = Path.Combine(userProfile, "Saved Games"),
-        });
+        }, scope: userProfile);
     }
 
     /// <summary>A native Linux build. No Linux template has been seen, so only the install directory resolves.</summary>

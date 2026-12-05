@@ -230,13 +230,14 @@ Windows-only titles run on macOS/Linux through CrossOver or Wine — A.D. 2044 h
 through a CrossOver 26.2 bottle end to end. The runner is picked per game in the detail panel; the
 CLI's `play` still launches natively only.
 
-Cloud saves sync for native builds: before Play and after the game quits, from the desktop app, and
-with `saves --sync` from the CLI — confirmed live for Absolute Drift on macOS. Windows builds under
-CrossOver/Wine do not sync yet (their saves live in the bottle, which is not mapped).
+Cloud saves sync before Play and after the game quits, from the desktop app, and with `saves --sync`
+from the CLI — confirmed live for Absolute Drift on macOS. Windows builds under CrossOver/Wine sync the
+saves inside their bottle or prefix; the mapping is confirmed against a real bottle, a full play
+session is not yet.
 
 Not built yet: install execution (dependencies/redistributables are listed but not
-run), cloud saves and achievements for Windows builds under CrossOver/Wine, creating bottles or
-managing Wine builds, Proton.
+run), achievements for Windows builds under CrossOver/Wine, creating bottles or managing Wine builds,
+Proton.
 
 ### Launching (captured, not documented)
 
@@ -428,6 +429,18 @@ losing a save:
   cloud's" is chosen; a sync that fails (offline) does not stop the game. The game's process is then
   watched and its saves synced when it exits — which is why `GameLauncher` starts a bundle with
   `open -W`, so `open` lasts as long as the app. Syncs for one game never overlap.
+- **Under CrossOver or Wine** a Windows build's saves are in the runner's prefix:
+  `WindowsRunner.UserProfile` is `<bottle>/drive_c/users/crossover` (CrossOver names every bottle's
+  user `crossover`; seen in 26.2) or `<WINEPREFIX>/drive_c/users/$USER`, and
+  `SaveLocationResolver.ForBuild` maps `AppData/{Roaming,Local,LocalLow}`, `Documents` and
+  `Saved Games` into it. In a CrossOver bottle `Documents` is a link to `~/Documents`, so those saves
+  are really in the Mac's own folder.
+- **The sync record is kept per bottle** (`SaveLocationResolver.Scope`, the Windows profile; the
+  record file name gets a hash of it). With one record per game, moving a game from bottle A to B and
+  back would make A's untouched save look changed and upload it over B's newer one.
+- **Waiting for exit works under CrossOver:** its `bin/wine` is a Perl wrapper that stays until the
+  program exits (a 4 s `cmd /c ping` kept it for 5.9 s), so the after-exit sync is the same as for a
+  native game. A game whose launcher starts the real game and exits would defeat it, natively too.
 - The game page's ⋮ menu has **Open save folder** (a submenu when there are several locations), and
   the ☁ line an "Open folder" link. The folders come from the same remote-config locations
   (`SaveSyncService.GetSaveFoldersAsync`, no token), so a game whose platform has cloud saves turned
@@ -557,6 +570,6 @@ storage slots in behind `ITokenStore` later.
 
 Roughly in order: library cache (done, as JSON) → manifest resolution (spike first) → download engine → delta
 patching (deferred; v1 can do full downloads only) → install → launch + cloud saves (done for native
-builds; next, mapping Windows save locations into a Wine prefix or CrossOver bottle). Windows titles
+builds and for Windows builds in a CrossOver bottle or Wine prefix). Windows titles
 run through user-installed CrossOver or Wine; managing runners themselves (bottles, Wine builds,
 Proton) is not planned for v1.

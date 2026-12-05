@@ -46,6 +46,38 @@ public class WindowsRunnerDiscoveryTests : IDisposable
     }
 
     [Fact]
+    public void A_bottles_saves_live_in_its_crossover_user()
+    {
+        InstallCrossOver("Games");
+        Directory.CreateDirectory(Path.Combine(Bottles, "Games", "drive_c", "users", "crossover"));
+        Directory.CreateDirectory(Path.Combine(Bottles, "Games", "drive_c", "users", "Public"));
+
+        var runner = Assert.Single(WindowsRunnerDiscovery.Find(CrossOverApp, Bottles, [], Prefix));
+
+        Assert.Equal(Path.Combine(Bottles, "Games", "drive_c", "users", "crossover"), runner.UserProfile);
+    }
+
+    [Fact]
+    public void A_prefix_with_one_other_user_uses_that_user()
+    {
+        InstallCrossOver("Games");
+        Directory.CreateDirectory(Path.Combine(Bottles, "Games", "drive_c", "users", "someone"));
+        Directory.CreateDirectory(Path.Combine(Bottles, "Games", "drive_c", "users", "Public"));
+
+        var runner = Assert.Single(WindowsRunnerDiscovery.Find(CrossOverApp, Bottles, [], Prefix));
+
+        Assert.Equal(Path.Combine(Bottles, "Games", "drive_c", "users", "someone"), runner.UserProfile);
+    }
+
+    [Fact]
+    public void A_wine_prefix_not_created_yet_expects_the_current_user()
+    {
+        var runner = Assert.Single(WindowsRunnerDiscovery.Find(CrossOverApp, Bottles, [InstallWine()], Prefix));
+
+        Assert.Equal(Path.Combine(Prefix, "drive_c", "users", Environment.UserName), runner.UserProfile);
+    }
+
+    [Fact]
     public void Ignores_folders_in_the_bottles_directory_that_are_not_bottles()
     {
         InstallCrossOver("Games");

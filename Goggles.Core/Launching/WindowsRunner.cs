@@ -34,6 +34,38 @@ public abstract record WindowsRunner
     public abstract ProcessStartInfo CreateStartInfo(LaunchTarget target);
 
     /// <summary>
+    /// The Windows user's profile folder inside this runner's prefix — what <c>C:\Users\name</c> is to
+    /// the game, and so where its <c>AppData</c> saves are. Null when the prefix is not known.
+    /// </summary>
+    public abstract string? UserProfile { get; }
+
+    /// <summary>
+    /// <c>drive_c/users/{user}</c> in <paramref name="prefix"/>. When the prefix already has users,
+    /// the expected one is taken if present, otherwise the only one there; a prefix not created yet
+    /// gets the expected name, since that is what Wine will create.
+    /// </summary>
+    protected static string? FindUserProfile(string? prefix, string expectedUser)
+    {
+        if (prefix is null)
+        {
+            return null;
+        }
+
+        var users = Path.Combine(prefix, "drive_c", "users");
+        var expected = Path.Combine(users, expectedUser);
+        if (!Directory.Exists(users) || Directory.Exists(expected))
+        {
+            return expected;
+        }
+
+        // "Public" is Windows' shared profile, never the one a game runs as.
+        var candidates = Directory.EnumerateDirectories(users)
+            .Where(directory => !string.Equals(Path.GetFileName(directory), "Public", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return candidates.Count == 1 ? candidates[0] : expected;
+    }
+
+    /// <summary>
     /// The play task's arguments, split the way Windows would split them. GOG ships them as one
     /// Windows command-line string; passing them through <see cref="ProcessStartInfo.ArgumentList"/>
     /// keeps them intact rather than relying on a second round of shell quoting.
@@ -62,7 +94,13 @@ public sealed record CrossOverRunner : WindowsRunner
 
     public required string Bottle { get; init; }
 
+    /// <summary>The bottle's folder, which is its Wine prefix; null when only its name is known.</summary>
+    public string? BottlePath { get; init; }
+
     public override string Id => $"crossover:{Bottle}";
+
+    /// <summary>CrossOver runs every bottle as the Windows user <c>crossover</c> (seen in CrossOver 26.2).</summary>
+    public override string? UserProfile => FindUserProfile(BottlePath, "crossover");
 
     public override string DisplayName => $"CrossOver ({Bottle})";
 
@@ -101,6 +139,9 @@ public sealed record WineRunner : WindowsRunner
     public required string Prefix { get; init; }
 
     public override string Id => $"wine:{WineBinary}";
+
+    /// <summary>Wine names the Windows user after the one running it.</summary>
+    public override string? UserProfile => FindUserProfile(Prefix, Environment.UserName);
 
     public override string DisplayName => $"Wine ({WineBinary})";
 
