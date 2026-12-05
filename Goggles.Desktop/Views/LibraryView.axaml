@@ -167,6 +167,12 @@
                                             HorizontalContentAlignment="Left"
                                             Command="{Binding SetSortCommand}"
                                             CommandParameter="{x:Static vm:LibrarySort.ReleaseDate}" />
+                                    <Button Content="Recently played"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left"
+                                            ToolTip.Tip="Games you started from Goggles, most recent first"
+                                            Command="{Binding SetSortCommand}"
+                                            CommandParameter="{x:Static vm:LibrarySort.RecentlyPlayed}" />
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>

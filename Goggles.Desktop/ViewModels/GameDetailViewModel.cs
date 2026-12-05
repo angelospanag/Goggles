@@ -166,6 +166,9 @@ public partial class GameDetailViewModel : ViewModelBase
         _runnerPreferences = runnerPreferences;
     }
 
+    /// <summary>Raised when the game is started, so the library's "Recently played" order can follow.</summary>
+    public event EventHandler? Played;
+
     /// <summary>Raised when the heart is toggled, so the library's Favourites filter can follow.</summary>
     public event EventHandler? FavoriteChanged;
 
@@ -954,6 +957,7 @@ public partial class GameDetailViewModel : ViewModelBase
 
             _gameState.RecordPlayed(Tile.Id);
             LastPlayed = RelativeTime.Format(DateTimeOffset.UtcNow);
+            Played?.Invoke(this, EventArgs.Empty);
 
             if (withLog)
             {

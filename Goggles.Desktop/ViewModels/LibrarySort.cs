@@ -14,4 +14,11 @@ public enum LibrarySort
 
     /// <summary>Newest games first, by the date the game was published rather than bought.</summary>
     ReleaseDate,
+
+    /// <summary>
+    /// Games most recently started from Goggles first, then everything else in GOG's order. GOG does
+    /// not record when a game was last played, so only launches from Goggles count — Heroic and
+    /// Galaxy keep the same thing locally for the same reason.
+    /// </summary>
+    RecentlyPlayed,
 }

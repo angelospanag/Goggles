@@ -38,6 +38,21 @@ public class LocalGameStateTests : IDisposable
     }
 
     [Fact]
+    public void Every_last_played_time_comes_back_in_one_read()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero));
+        var state = new LocalGameState(FilePath, time);
+        state.RecordPlayed(7);
+        time.Advance(TimeSpan.FromHours(1));
+        state.RecordPlayed(9);
+
+        var all = new LocalGameState(FilePath).AllLastPlayed();
+
+        Assert.Equal(2, all.Count);
+        Assert.True(all[9] > all[7]);
+    }
+
+    [Fact]
     public void A_corrupt_file_is_treated_as_empty()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);

@@ -406,6 +406,15 @@ public partial class LibraryViewModel : ViewModelBase
             SelectedGame = null;
         };
 
+        // Starting a game moves it to the front of "Recently played".
+        detail.Played += (_, _) =>
+        {
+            if (Sort == LibrarySort.RecentlyPlayed)
+            {
+                ApplyFilter();
+            }
+        };
+
         detail.FavoriteChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(FavoriteCount));
@@ -475,9 +484,13 @@ public partial class LibraryViewModel : ViewModelBase
             matches = matches.Where(game => game.Matches(search));
         }
 
+        var lastPlayed = Sort == LibrarySort.RecentlyPlayed ? _gameState.AllLastPlayed() : null;
         matches = Sort switch
         {
             LibrarySort.RecentlyAdded => matches.OrderBy(game => game.LibraryOrder),
+            LibrarySort.RecentlyPlayed => matches
+                .OrderByDescending(game => lastPlayed!.TryGetValue(game.Id, out var when) ? when : DateTimeOffset.MinValue)
+                .ThenBy(game => game.LibraryOrder),
             LibrarySort.ReleaseDate => matches
                 .OrderByDescending(game => game.ReleasedAt ?? DateTimeOffset.MinValue),
             _ => matches.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
