@@ -238,6 +238,14 @@
                                                         VerticalAlignment="Top">
                                                     <TextBlock Text="Installed" FontSize="10" Foreground="White" />
                                                 </Border>
+
+                                                <!-- An install keeps going after its page is closed; this is where it shows. -->
+                                                <ProgressBar IsVisible="{Binding Install, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                             Value="{Binding Install.Progress, FallbackValue=0}"
+                                                             Minimum="0" Maximum="1"
+                                                             Height="4" MinHeight="4" CornerRadius="0"
+                                                             VerticalAlignment="Bottom"
+                                                             ToolTip.Tip="{Binding Install.ProgressText}" />
                                             </Panel>
                                         </Border>
                                     </controls:AspectRatioDecorator>
@@ -306,6 +314,12 @@
                                                        FontSize="10"
                                                        Opacity="0.6"
                                                        IsVisible="{Binding IsInstalled}" />
+                                            <ProgressBar IsVisible="{Binding Install, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                         Value="{Binding Install.Progress, FallbackValue=0}"
+                                                         Minimum="0" Maximum="1"
+                                                         Width="80" MinWidth="80" Height="4" MinHeight="4"
+                                                         VerticalAlignment="Center"
+                                                         ToolTip.Tip="{Binding Install.ProgressText}" />
                                         </StackPanel>
 
                                         <TextBlock Grid.Column="2" Text="{Binding TrophyLabel}" VerticalAlignment="Center" Opacity="0.85" />

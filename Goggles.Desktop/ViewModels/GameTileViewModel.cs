@@ -24,6 +24,10 @@ public partial class GameTileViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsInstalled { get; set; }
 
+    /// <summary>The install in progress, shown on the tile while the game's page is closed.</summary>
+    [ObservableProperty]
+    public partial InstallJob? Install { get; set; }
+
     [ObservableProperty]
     public partial bool IsLoadingStats { get; set; }
 
