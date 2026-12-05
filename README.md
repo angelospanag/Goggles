@@ -6,8 +6,9 @@ A fast, native, cross-platform client for [GOG.com](https://www.gog.com) — wri
 Avalonia UI, and built from scratch down to the download and manifest engine.
 
 > **Status: early.** Sign-in, library browsing, downloading and launching native builds all work
-> against the real GOG API, from the desktop app as well as the CLI. On macOS and Linux, Windows-only
-> titles run through CrossOver or Wine. Not ready for daily use.
+> against the real GOG API, from the desktop app as well as the CLI, and native games unlock
+> achievements on GOG. On macOS and Linux, Windows-only titles run through CrossOver or Wine. Not
+> ready for daily use.
 
 ![Your GOG library in Goggles: a grid of cover art with search, genre filter and sorting](docs/screenshots/library.png)
 
@@ -108,7 +109,7 @@ resolve <id>            list the files a build would install
 download <id>           download a build (resumable; --parallel N, --verify, --lang, --out)
 play <id>               launch an installed game (--dry-run to just resolve it)
 uninstall <id>          delete an installed game (dry run unless --yes)
-galaxy-service          stand in for Galaxy's local service: sign games in, log what they send (--capture <dir>)
+galaxy-service          run Galaxy's local service by hand, logging every message (--capture <dir>)
 --dump <dir>            write raw API responses to <dir>
 ```
 
@@ -138,33 +139,30 @@ DLL, install the runtime into its bottle from CrossOver.
 
 ## Achievements
 
-Goggles shows each game's GOG achievements and your play time, but **playing a game through
-Goggles does not unlock anything yet.** The numbers you see are whatever GOG has already recorded,
-from Galaxy or another client.
+Games launched from Goggles unlock achievements on GOG, the same as from GOG Galaxy. This works for
+native builds (tested on macOS); Windows games running in CrossOver or Wine don't report them yet.
 
-That's because games don't report achievements themselves. Each one ships with GOG's Galaxy SDK,
-which hands unlocks to a background service that the GOG Galaxy app runs on your machine
-(`127.0.0.1:9977`). That service signs in with the game's own credentials and forwards the unlock to
-GOG. Started by anything other than Galaxy, a game finds nobody listening, and its unlocks go
-nowhere.
-
-Goggles is building its own version of that service, inside the app:
+Games don't report achievements themselves. Each one ships with GOG's Galaxy SDK, which hands unlocks
+to a background service that the GOG Galaxy app runs on your machine (`127.0.0.1:9977`), and that
+service sends them on to GOG. Started by anything other than Galaxy, a game finds nobody listening.
+Goggles runs its own version of that service:
 
 | | How unlocks reach GOG |
 |---|---|
 | GOG Galaxy | Galaxy's own background service |
 | Heroic | [Comet](https://github.com/imLinguin/comet), a separate Rust program Heroic downloads and starts alongside the game |
-| Goggles | Built into `Goggles.Core`: no extra program, and it uses the sign-in Goggles already has |
+| Goggles | Built into the app: no extra program, and it uses the sign-in Goggles already has |
 
-It's being built in phases. **Phases 1 and 2 are done:** the service listens, logs what a game
-sends, and signs the game in. Absolute Drift on macOS accepts the sign-in and then asks for its
-achievements and stats, which aren't answered yet. Next it records achievements and stats
-(including unlocks made offline), then starts automatically when you press Play, and finally works
-for Windows games in CrossOver.
+It starts the first time you press Play and runs until you quit Goggles. Unlocks are kept on disk
+first, so one earned offline reaches GOG the next time you play that game online. Stats (the counters
+some achievements are based on) are kept the same way.
 
-To watch what a game asks for, run `galaxy-service` from the command-line harness, then launch the
-game. Quit GOG Galaxy (or Comet) first, since only one program can use the port. The message
-formats come from the community's reverse-engineered
+Only one program can answer games at a time. If GOG Galaxy or Comet is running, it answers instead —
+Heroic can leave Comet running after a game, so quit it if achievements don't appear. Everything the
+service sees is logged, with credentials removed, to `logs/galaxy.log` in the app's data folder.
+
+The `galaxy-service` command in the command-line harness runs the same service by hand and prints each
+message. The message formats come from the community's reverse-engineered
 [gog_protocols](https://github.com/Yepoleb/gog_protocols) (public domain), checked against real
 game traffic.
 
@@ -191,7 +189,8 @@ download engine can't accidentally touch the UI thread.
 - [ ] Install execution — running bundled dependencies and redistributables
 - [x] Launch — native builds, via the play tasks GOG ships with each install
 - [ ] Cloud save sync
-- [ ] Achievement and stats sync — Goggles' own stand-in for Galaxy's local service *(in progress)*
+- [x] Achievement and stats sync for native games — Goggles' own stand-in for Galaxy's local service
+- [ ] Achievements for Windows games running in CrossOver or Wine
 - [ ] Delta patching *(deferred — v1 does full downloads only)*
 - [x] Windows games on macOS and Linux through CrossOver (any bottle) or Wine, chosen per game
 - [ ] Creating CrossOver bottles and managing Wine builds from Goggles

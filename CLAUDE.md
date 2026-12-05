@@ -218,6 +218,9 @@ The desktop app signs in, shows the owned library as a grid with cover art and l
 detail panel installs and launches games. Absolute Drift has been fetched as a native macOS `.app`
 bundle and resolved to a runnable play task end to end.
 
+Native games launched from the desktop app report achievements and stats to GOG through Goggles'
+own Galaxy service — confirmed with a real unlock in The Coma 2 (see Achievements below).
+
 Windows-only titles run on macOS/Linux through CrossOver or Wine — A.D. 2044 has been launched
 through a CrossOver 26.2 bottle end to end. The runner is picked per game in the detail panel; the
 CLI's `play` still launches natively only.
@@ -263,11 +266,10 @@ changes. Goggles drives a runner the user already has and never installs one.
 
 Games do not report achievements themselves. Their Galaxy SDK connects to a service Galaxy runs on
 `127.0.0.1:9977`, and that service talks to GOG. Launched outside Galaxy, a game has nobody to report
-to, so **Goggles only reads achievements and playtime today** — `GameplayClient` never writes. Heroic
-solves this by bundling Comet (Rust, imLinguin/comet) as a separate process; Goggles is building the
-service into Core instead, in phases; phases 1 (observe), 2 (answer auth), 3 (achievements and
-stats) and 4 (run it from the desktop app) are done, though 3 has not yet been checked against a real
-unlock.
+to. Heroic solves this by bundling Comet (Rust, imLinguin/comet) as a separate process; Goggles builds
+the service into Core instead. Phases 1 (observe), 2 (answer auth), 3 (achievements and stats) and
+4 (run it from the desktop app) are done, and **an unlock has reached GOG end to end** — see below.
+What remains is Windows games under CrossOver/Wine.
 
 - **Framing:** big-endian `u16` header length, a protobuf `gog.protocols.pb.Header` (`sort`, `type`,
   `size`, `oseq`), then `size` bytes of body. A reply quotes the request's `oseq` as `rseq`, header
@@ -284,9 +286,10 @@ unlock.
   `{session_date (unix seconds), time (minutes)}`, expecting `201`, skipping sessions under a minute
   and queueing them while offline (`updateGOGPlaytime` in Heroic's `gog/games.ts`). Unverified by
   Goggles so far.
-- **Product id or client id?** `GameplayClient` reads achievements at `clients/{productId}/…` with
-  Galaxy's own token, confirmed against a live account; Comet reads and writes at
-  `clients/{gameClientId}/…` with the game's token. Which form the *write* accepts is unverified.
+- **Product id or client id?** Both work for reads: `GameplayClient` reads achievements at
+  `clients/{productId}/…` with Galaxy's own token, and `GalaxyGameplayClient` at
+  `clients/{gameClientId}/…` with the game's. Writes go to the client id with the game's token, as
+  Comet sends them — confirmed for both stats and achievements (below).
 - Under Wine, some SDK versions also want a registered Windows service (Comet ships a dummy one).
 
 **Confirmed against a real game (2026-11-14, Absolute Drift, native macOS, `libGalaxy64.dylib`):**
@@ -325,7 +328,7 @@ The rest still comes from Comet's source and the protocol definitions. `galaxy-s
 frame with credentials redacted (it answers what `CommunicationHandler` handles). Bodies it cannot decode
 (other subprotocols) are written as received, so inspect captures before committing them.
 
-**Achievements and stats (phase 3, built from Comet's source, unverified live):** once a game has
+**Achievements and stats (phase 3, built from Comet's source):** once a game has
 signed in, its achievements and stats are fetched from `gameplay.gog.com/clients/{gameClientId}/
 users/{userId}/{achievements,stats}` with the *game's* access token, by `GalaxyGameplayClient` — a
 client deliberately outside `GogAuthHandler`, which would swap in Galaxy's token. Achievement and stat
@@ -340,6 +343,19 @@ are sent in the background after an unlock or clear, when the game disconnects, 
 in, so an offline unlock is not lost. That is Comet's design too (SQLite with a `changed` column).
 Leaderboards, playtime and `DELETE_USER_*` (developer calls that wipe a game's progress on GOG) are
 left unanswered.
+
+**Confirmed live (2026-12-05, from the desktop app, native macOS builds):**
+
+- Absolute Drift signed in, read its 20 achievements and 12 stats, and updated
+  `TimeAirborneInFreeRoam` (a float). GOG accepted the stat on disconnect.
+- The Coma 2: Vicious Sisters (client `52967903085470967`) sent `UNLOCK_USER_ACHIEVEMENT_REQUEST`
+  for "Vicious Sisters" with its own unix `time`; Goggles replied, posted it in the same second, and
+  GOG's achievements list then showed it unlocked at that time.
+- Games report stats far more often than they change meaningfully: Absolute Drift sent 350 updates to
+  one stat in about 80 seconds. Only the latest value goes to GOG, but the ledger file is rewritten
+  for each, which could be debounced.
+- If Galaxy or Comet is running, it holds the port and the game talks to it instead; the log says so
+  (Heroic leaves Comet running after a game, which is easy to miss).
 
 **In the desktop app (phase 4):** `GalaxyServiceHost` starts the service before the first Play and
 keeps it until the app quits, rather than around each launch: Goggles usually cannot tell when a game
@@ -468,7 +484,9 @@ there is nothing to corrupt or clean up. Files are pre-sized and written at offs
 `RandomAccess`, so parallel workers never contend. Retries rotate CDN endpoints and re-fetch the
 secure link on 403, since signing tokens expire mid-download.
 
-Tokens are stored as plaintext JSON at `~/.config/Goggles/tokens.json` (mode 600). OS-backed secure
+Tokens are stored as plaintext JSON in `tokens.json` (mode 600) in the app data folder —
+`~/Library/Application Support/Goggles/` on macOS, `~/.config/Goggles/` on Linux, `%APPDATA%\Goggles\`
+on Windows (`Environment.SpecialFolder.ApplicationData`), beside `library.json` and the rest. OS-backed secure
 storage slots in behind `ITokenStore` later.
 
 Roughly in order: library cache (done, as JSON) → manifest resolution (spike first) → download engine → delta
