@@ -295,8 +295,10 @@ What remains is Windows games under CrossOver/Wine.
 - **Playtime is the launcher's job, not the service's.** Comet never records sessions; Heroic does it
   itself after a game exits: `POST gameplay.gog.com/games/{productId}/users/{userId}/sessions` with
   `{session_date (unix seconds), time (minutes)}`, expecting `201`, skipping sessions under a minute
-  and queueing them while offline (`updateGOGPlaytime` in Heroic's `gog/games.ts`). Unverified by
-  Goggles so far.
+  and queueing them while offline (`updateGOGPlaytime` in Heroic's `gog/games.ts`). Goggles does the
+  same (`PlaytimeReporter`, queue in `playtime.json`, keyed by user): the desktop app's
+  `PlaySessions` waits for the launched process — the game, `open -W`, or CrossOver's wrapper — and
+  reports on exit, one session per game at a time so Play on a running game is not counted twice.
 - **Product id or client id?** Both work for reads: `GameplayClient` reads achievements at
   `clients/{productId}/…` with Galaxy's own token, and `GalaxyGameplayClient` at
   `clients/{gameClientId}/…` with the game's. Writes go to the client id with the game's token, as
@@ -517,11 +519,16 @@ A game counts as installed when GOG's own `goggame-{productId}.info` marker is p
 install root or in `Contents/Resources` for a macOS bundle. That keeps the installed filter to a
 single directory listing rather than a manifest fetch per game.
 
-**Known gap:** `PrepareFiles` sizes every file before fetching a chunk, and that marker is small
-enough to arrive early, so an interrupted download leaves a full-size but hollow tree that still
-reads as installed — Baldur's Gate II was left with an 18 MB executable of pure zeros this way, and
-Play launched it. A completion record written by Goggles would fix it; one was built and then
-removed deliberately, to keep the install directory exactly as GOG produces it.
+**Interrupted installs:** `PrepareFiles` sizes every file before fetching a chunk, and that marker
+is small enough to arrive early, so an interrupted download used to leave a full-size but hollow
+tree that read as installed — Baldur's Gate II was left with an 18 MB executable of pure zeros, and
+Play launched it. A completion marker inside the install was built and removed deliberately, to keep
+the install directory exactly as GOG produces it, so `UnfinishedInstalls` keeps the record in app
+data instead (`unfinished-installs.json`): marked before the first byte, cleared only after the
+download (and an update's file removal) completes, by the desktop app and the CLI alike. An
+unfinished install is not installed — no Play, Install resumes it, the CLI's `play` refuses it.
+Installs made before the record existed are not covered. Confirmed by interrupting a Hercules
+download and giving it a readable marker over a still-empty `hercules.exe`.
 
 ### Uninstalling
 

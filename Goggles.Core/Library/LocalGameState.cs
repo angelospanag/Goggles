@@ -72,6 +72,15 @@ public sealed class LocalGameState
         }
     }
 
+    /// <summary>Every game started from Goggles and when, read once — for sorting a whole library.</summary>
+    public IReadOnlyDictionary<long, DateTimeOffset> AllLastPlayed()
+    {
+        lock (_gate)
+        {
+            return new Dictionary<long, DateTimeOffset>(Load().LastPlayed);
+        }
+    }
+
     /// <summary>Records that <paramref name="productId"/> was started now.</summary>
     public void RecordPlayed(long productId) => Update(stored => stored.LastPlayed[productId] = _time.GetUtcNow());
 

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Goggles.Core.Api;
 using Goggles.Core.Api.Auth;
@@ -71,31 +70,6 @@ public sealed class CloudSaves(SaveSyncService service)
         {
             return [];
         }
-    }
-
-    /// <summary>
-    /// Syncs again once <paramref name="game"/> exits, so what was saved in this session reaches the
-    /// cloud. Nothing awaits it; the outcome shows on the game's <see cref="GameSaves"/>.
-    /// </summary>
-    public void SyncAfterExit(long productId, Process game, SaveSyncRequest request) =>
-        _ = WaitThenSyncAsync(productId, game, request);
-
-    private async Task WaitThenSyncAsync(long productId, Process game, SaveSyncRequest request)
-    {
-        using (game)
-        {
-            For(productId).Status = "Saves sync when the game quits";
-            try
-            {
-                await game.WaitForExitAsync();
-            }
-            catch (InvalidOperationException)
-            {
-                // Not a process we can wait on after all; sync now rather than never.
-            }
-        }
-
-        await SyncAsync(productId, request);
     }
 
     private static string Describe(SaveSyncResult result)

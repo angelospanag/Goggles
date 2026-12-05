@@ -7,8 +7,10 @@ using Goggles.Core.Api.Embed;
 using Goggles.Core.Api.Gameplay;
 using Goggles.Core.Api.RemoteConfig;
 using Goggles.Core.Downloads;
+using Goggles.Core.Installs;
 using Goggles.Core.Library;
 using Goggles.Core.Manifests;
+using Goggles.Core.Playtime;
 using Goggles.Core.Saves;
 
 namespace Goggles.Core;
@@ -52,6 +54,7 @@ public sealed class GogSession : IDisposable
 
         _gameplayClient = CreateClient(decorateTransport, new GogAuthHandler(Auth));
         Gameplay = new GameplayClient(_gameplayClient);
+        Playtime = new PlaytimeReporter(Gameplay, store);
         Stats = new GameStatsCache(Gameplay);
 
         // Signed with each game's own token rather than ours, so it must not go through GogAuthHandler.
@@ -98,6 +101,12 @@ public sealed class GogSession : IDisposable
     public GameplayClient Gameplay { get; }
 
     public GameStatsCache Stats { get; }
+
+    /// <summary>Reports play sessions to GOG, queueing them while offline.</summary>
+    public PlaytimeReporter Playtime { get; }
+
+    /// <summary>Installs that started and never completed, so they do not count as installed.</summary>
+    public UnfinishedInstalls UnfinishedInstalls { get; } = new();
 
     /// <summary>gameplay.gog.com as games see it, for the Galaxy Communication Service.</summary>
     public GalaxyGameplayClient GalaxyGameplay { get; }

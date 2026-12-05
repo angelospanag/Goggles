@@ -14,7 +14,7 @@ namespace Goggles.Desktop.Services;
 /// page, because a page is thrown away when the user goes back to the grid and the download must
 /// carry on without it; reopening the page attaches to the running job.
 /// </summary>
-public sealed class InstallJobs(DownloadEngine downloads)
+public sealed class InstallJobs(DownloadEngine downloads, UnfinishedInstalls unfinished)
 {
     private readonly Dictionary<long, InstallJob> _running = [];
 
@@ -57,6 +57,9 @@ public sealed class InstallJobs(DownloadEngine downloads)
     {
         try
         {
+            // Until it completes, the folder can hold GOG's marker without the game: not installed.
+            unfinished.Mark(job.ProductId, installPath);
+
             // Progress<T> hops back to the UI thread for us, so the job can touch bindings.
             var report = await downloads.DownloadAsync(
                 build,
@@ -65,6 +68,7 @@ public sealed class InstallJobs(DownloadEngine downloads)
                 job.CancellationToken);
 
             var removed = GameUpdater.RemoveFiles(installPath, removeAfter);
+            unfinished.Clear(job.ProductId);
 
             job.Succeed(report.ChunksDownloaded == 0 && removed == 0
                 ? "Already up to date"

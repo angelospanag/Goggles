@@ -102,6 +102,32 @@ public sealed class GameplayClient
         return new SessionSummary { Available = false };
     }
 
+    /// <summary>
+    /// Adds a play session to the user's time played, as Heroic does after a game exits
+    /// (<c>updateGOGPlaytime</c>): <c>session_date</c> is when it started, in unix seconds, and
+    /// <c>time</c> its length in whole minutes. GOG answers <c>201 Created</c>.
+    /// </summary>
+    public async Task PostSessionAsync(
+        long productId,
+        long userId,
+        DateTimeOffset startedAt,
+        int minutes,
+        CancellationToken cancellationToken = default)
+    {
+        var uri = BuildUri($"games/{productId}/users/{userId}/sessions");
+        var body = new { session_date = startedAt.ToUnixTimeSeconds(), time = minutes };
+        using var response = await _http.PostAsJsonAsync(uri, body, cancellationToken).ConfigureAwait(false);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw new GogApiException(
+                $"POST {uri} failed ({(int)response.StatusCode} {response.ReasonPhrase}).",
+                response.StatusCode,
+                text);
+        }
+    }
+
     private static Achievement Map(RawAchievementItem item)
     {
         // Confirmed against a live response: GOG sends "2026-07-31T15:36:58+0000" — a numeric

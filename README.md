@@ -230,6 +230,9 @@ download engine can't accidentally touch the UI thread.
 - [x] Download engine — multi-threaded, resumable, checksum-verified
 - [ ] Install execution — running bundled dependencies and redistributables
 - [x] Launch — native builds, via the play tasks GOG ships with each install
+- [x] Playtime reported to GOG after each session, queued while offline
+- [x] "Recently played" library order, for games started from Goggles
+- [x] Interrupted installs are never mistaken for installed games
 - [x] Cloud save sync, compatible with GOG Galaxy — native games, and Windows games in CrossOver or Wine
 - [x] Achievement and stats sync for native games — Goggles' own stand-in for Galaxy's local service
 - [ ] Achievements for Windows games running in CrossOver or Wine
