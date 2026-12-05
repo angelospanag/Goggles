@@ -393,16 +393,6 @@
                                                RenderOptions.BitmapInterpolationMode="HighQuality" />
                                         <Button Classes="icon"
                                                 HorizontalAlignment="Right"
-                                                VerticalAlignment="Top"
-                                                Margin="12"
-                                                FontSize="12"
-                                                FontWeight="Bold"
-                                                Width="52"
-                                                Content="GOG"
-                                                ToolTip.Tip="Open the store page"
-                                                Command="{Binding OpenStorePageCommand}" />
-                                        <Button Classes="icon"
-                                                HorizontalAlignment="Right"
                                                 VerticalAlignment="Bottom"
                                                 Margin="12"
                                                 Width="36"
