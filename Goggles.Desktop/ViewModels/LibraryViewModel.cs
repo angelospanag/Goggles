@@ -5,6 +5,7 @@ using Goggles.Core.Api.Auth;
 using Goggles.Core.Api.Catalog;
 using Goggles.Core.Api.Embed;
 using Goggles.Core.Downloads;
+using Goggles.Core.Galaxy;
 using Goggles.Core.Installs;
 using Goggles.Core.Launching;
 using Goggles.Core.Library;
@@ -30,6 +31,7 @@ public partial class LibraryViewModel : ViewModelBase
     private readonly CatalogClient _catalog;
     private readonly LocalGameState _gameState;
     private readonly BoxArtIndex _boxArt;
+    private readonly GalaxyServiceHost _galaxy;
 
     /// <summary>False until the first sync, which is the one allowed to start from the cache.</summary>
     private bool _hasRefreshed;
@@ -89,9 +91,11 @@ public partial class LibraryViewModel : ViewModelBase
         CatalogClient catalog,
         LocalGameState gameState,
         BoxArtIndex boxArt,
+        GalaxyServiceHost galaxy,
         string installRoot)
     {
         _boxArt = boxArt;
+        _galaxy = galaxy;
         _catalog = catalog;
         _gameState = gameState;
         _library = library;
@@ -282,7 +286,7 @@ public partial class LibraryViewModel : ViewModelBase
         Detail?.StopSlideshow();
         var detail = new GameDetailViewModel(
             value, _manifests, _downloads, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences,
-            _catalog, _gameState);
+            _catalog, _gameState, _galaxy);
 
         detail.BackRequested += (_, _) => SelectedGame = null;
 

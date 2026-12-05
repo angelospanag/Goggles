@@ -535,6 +535,8 @@ public class CommunicationHandlerTests
 
         public void Dispose()
         {
+            // Background sends write the ledger; let them finish before its directory goes.
+            DisposeHandlerAsync().GetAwaiter().GetResult();
             _http.Dispose();
             if (_ownsLedgerRoot)
             {

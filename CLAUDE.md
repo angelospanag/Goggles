@@ -265,8 +265,9 @@ Games do not report achievements themselves. Their Galaxy SDK connects to a serv
 `127.0.0.1:9977`, and that service talks to GOG. Launched outside Galaxy, a game has nobody to report
 to, so **Goggles only reads achievements and playtime today** — `GameplayClient` never writes. Heroic
 solves this by bundling Comet (Rust, imLinguin/comet) as a separate process; Goggles is building the
-service into Core instead, in phases; phases 1 (observe), 2 (answer auth) and 3 (achievements and
-stats) are done, though 3 has not yet been checked against a real unlock.
+service into Core instead, in phases; phases 1 (observe), 2 (answer auth), 3 (achievements and
+stats) and 4 (run it from the desktop app) are done, though 3 has not yet been checked against a real
+unlock.
 
 - **Framing:** big-endian `u16` header length, a protobuf `gog.protocols.pb.Header` (`sort`, `type`,
   `size`, `oseq`), then `size` bytes of body. A reply quotes the request's `oseq` as `rseq`, header
@@ -340,7 +341,17 @@ in, so an offline unlock is not lost. That is Comet's design too (SQLite with a 
 Leaderboards, playtime and `DELETE_USER_*` (developer calls that wipe a game's progress on GOG) are
 left unanswered.
 
-Next phases: start the service from the desktop app around a launch, then CrossOver.
+**In the desktop app (phase 4):** `GalaxyServiceHost` starts the service before the first Play and
+keeps it until the app quits, rather than around each launch: Goggles usually cannot tell when a game
+exits (`open` returns at once for a bundle, and a runner hands the game on to Wine), and Galaxy's own
+service runs the whole time Galaxy does. Starting on first Play rather than at app start means Goggles
+never takes port 9977 from Galaxy or Comet for someone who does not play through it; if the port is
+taken, the game is answered by whoever holds it and Goggles tries again next launch. Sign-out stops the
+service, since the handler remembers who is signed in. Every message and reply is logged, credentials
+redacted, to `<app data>/Goggles/logs/galaxy.log`, replaced each run.
+
+Next: verify a real unlock, then CrossOver (some SDKs under Wine also want a registered Windows
+service, which Comet fakes).
 
 ### Extras and DLC on the detail page (captured, not documented)
 
