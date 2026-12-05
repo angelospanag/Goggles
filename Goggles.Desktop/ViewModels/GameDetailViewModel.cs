@@ -13,6 +13,7 @@ using Goggles.Core.Api.Embed;
 using Goggles.Core.Api.Embed.Models;
 using Goggles.Core.Api.Gameplay.Models;
 using Goggles.Core.Downloads;
+using Goggles.Core.Galaxy;
 using Goggles.Core.Installs;
 using Goggles.Core.Launching;
 using Goggles.Core.Library;
@@ -54,6 +55,7 @@ public partial class GameDetailViewModel : ViewModelBase
     private CancellationTokenSource? _cancellation;
     private ResolvedBuild? _build;
     private LaunchTarget? _launchTarget;
+    private readonly GalaxyServiceHost _galaxy;
     private IReadOnlyList<Achievement> _allAchievementsRaw = [];
 
     [ObservableProperty]
@@ -131,8 +133,10 @@ public partial class GameDetailViewModel : ViewModelBase
         ITokenStore tokens,
         RunnerPreferences runnerPreferences,
         CatalogClient catalog,
-        LocalGameState gameState)
+        LocalGameState gameState,
+        GalaxyServiceHost galaxy)
     {
+        _galaxy = galaxy;
         _catalog = catalog;
         _gameState = gameState;
         _slideTimer.Tick += (_, _) => NextScreenshot();
@@ -701,6 +705,10 @@ public partial class GameDetailViewModel : ViewModelBase
             var target = _launchTarget;
             var runner = NeedsRunner ? SelectedRunner : null;
             var logPath = withLog ? LogPath : null;
+
+            // Before the game starts, since its Galaxy SDK connects early and gives up after a few
+            // retries. If Galaxy or Comet already holds the port, the game talks to that instead.
+            await _galaxy.EnsureStartedAsync();
             await Task.Run(() => new GameLauncher().Launch(target, runner, logPath));
 
             _gameState.RecordPlayed(Tile.Id);

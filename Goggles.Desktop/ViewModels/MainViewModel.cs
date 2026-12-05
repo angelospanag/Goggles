@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Goggles.Core;
+using Goggles.Core.Galaxy;
 using Goggles.Desktop.Services;
 
 namespace Goggles.Desktop.ViewModels;
@@ -14,6 +15,7 @@ public partial class MainViewModel : ViewModelBase
 
     private readonly GogSession _session;
     private readonly CoverImageCache _covers;
+    private readonly GalaxyServiceHost _galaxy;
 
     /// <summary>
     /// Set while a sign-out is in progress, so the burst of <see cref="Core.Api.Auth.AuthService.SignInRequired"/>
@@ -24,10 +26,11 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial ViewModelBase? CurrentPage { get; set; }
 
-    public MainViewModel(GogSession session, CoverImageCache covers)
+    public MainViewModel(GogSession session, CoverImageCache covers, GalaxyServiceHost galaxy)
     {
         _session = session;
         _covers = covers;
+        _galaxy = galaxy;
 
         // One subscription for the whole app, rather than every screen catching its own auth
         // failures: whichever request first finds the session rejected, the answer is the same.
@@ -71,6 +74,7 @@ public partial class MainViewModel : ViewModelBase
             _session.Catalog,
             _session.GameState,
             _session.BoxArt,
+            _galaxy,
             DefaultInstallRoot);
 
         library.SignOutRequested += async (_, _) => await SignOutAsync();
@@ -116,6 +120,8 @@ public partial class MainViewModel : ViewModelBase
                 library.StopBackgroundWork();
             }
 
+            // The service answers games as the signed-in user; the next account must not inherit it.
+            await _galaxy.StopAsync();
             await _session.Auth.SignOutAsync();
 
             // The cache lists what this account owns; like the tokens, it does not outlive sign-out.

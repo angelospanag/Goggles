@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Goggles.Core;
+using Goggles.Core.Galaxy;
 using Goggles.Desktop.Platform;
 using Goggles.Desktop.Services;
 using Goggles.Desktop.ViewModels;
@@ -14,6 +15,7 @@ public partial class App : Application
 {
     private GogSession? _session;
     private CoverImageCache? _covers;
+    private GalaxyServiceHost? _galaxy;
 
     public override void Initialize()
     {
@@ -26,12 +28,22 @@ public partial class App : Application
         {
             _session = GogSession.Create();
             _covers = new CoverImageCache();
+            _galaxy = new GalaxyServiceHost(
+                _session.Auth, _session.Embed, _session.GalaxyGameplay, GalaxyServiceHost.DefaultLogPath());
 
-            var shell = new MainViewModel(_session, _covers);
+            var shell = new MainViewModel(_session, _covers, _galaxy);
 
             desktop.MainWindow = new MainWindow { DataContext = shell };
             desktop.ShutdownRequested += (_, _) =>
             {
+                // Before the session, whose clients it uses: achievements still on their way to GOG get a
+                // few seconds to land, and anything left stays pending on disk for next time. Off the UI
+                // thread, since shutdown cannot await.
+                if (_galaxy is { } galaxy)
+                {
+                    Task.Run(() => galaxy.DisposeAsync().AsTask()).GetAwaiter().GetResult();
+                }
+
                 _session?.Dispose();
                 _covers?.Dispose();
             };
