@@ -395,7 +395,9 @@ Shapes follow Heroic's gogdl (`saves.py`); `saves <productId> --os osx` checks t
   macOS build (`enabled: false, locations: []`).
 - **Storage:** `GET cloudstorage.gog.com/v1/{userId}/{clientId}` with `Accept: application/json`,
   signed with a token issued to the *game's* client (`AuthService.GetTokenForClientAsync`), and `userId`
-  the `user_id` that token carries. Answers `200 []` for a game with nothing stored.
+  the `user_id` that token carries. Answers `200 []` for a game with nothing stored. For a game with cloud
+  saves off everywhere (A.D. 2044: both platforms `enabled: false`, `quota: 0`) it answers
+  `400 {"error":"not_enabled_for_client"}`; the sync never asks, since remote-config says so first.
 - **It is OpenStack Swift** (`X-Openstack-Request-Id`, `X-Trans-Id`), with Swift's semantics.
   Round trip confirmed with Absolute Drift's `SaveGame.dat`:
   - `PUT …/{clientId}/{locationName}/{relative path}`, body gzipped, `Content-Encoding: gzip`,
