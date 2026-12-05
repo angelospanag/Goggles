@@ -696,7 +696,8 @@ async Task<int> GalaxyServiceAsync()
     }
 
     using var clients = CreateSession();
-    var handler = new CommunicationHandler(clients.Auth, clients.Embed, Console.Error);
+    // Disposed after the service (declared first), so changes still on their way to GOG get a moment to land.
+    await using var handler = new CommunicationHandler(clients.Auth, clients.Embed, clients.GalaxyGameplay, log: Console.Error);
 
     var received = 0;
     await using var service = new CommunicationService(
@@ -773,7 +774,8 @@ void PrintUsage()
                               (gameplay.gog.com is undocumented — this is how to verify decoding
                               against a real account)
           galaxy-service     Stand in for Galaxy's local Communication Service, logging every message a
-                             game sends it (answers sign-in only so far)
+                             game sends it; answers sign-in, achievements and stats, so
+                             unlocks reach GOG
 
         Options:
           --hidden           Include hidden products (library)
