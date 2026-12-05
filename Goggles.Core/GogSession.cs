@@ -59,6 +59,7 @@ public sealed class GogSession : IDisposable
         // The store catalogue is public: no bearer token, so nothing about the account goes with it.
         _catalogClient = CreateClient(decorateTransport);
         Catalog = new CatalogClient(_catalogClient);
+        BoxArt = new BoxArtIndex(Catalog);
 
         Manifests = new ManifestResolver(Builds, Cdn);
         Downloads = new DownloadEngine(_cdnClient, new SecureLinkProvider(SecureLinks), downloadOptions);
@@ -87,6 +88,9 @@ public sealed class GogSession : IDisposable
 
     public CatalogClient Catalog { get; }
 
+    /// <summary>Portrait covers for the library grid, looked up once each and kept on disk.</summary>
+    public BoxArtIndex BoxArt { get; }
+
     /// <summary>Favourites and last-played times, which GOG does not keep.</summary>
     public LocalGameState GameState { get; } = new();
 
@@ -114,6 +118,7 @@ public sealed class GogSession : IDisposable
         _cdnClient.Dispose();
         _catalogClient.Dispose();
         Stats.Dispose();
+        BoxArt.Dispose();
     }
 
     private static HttpClient CreateClient(

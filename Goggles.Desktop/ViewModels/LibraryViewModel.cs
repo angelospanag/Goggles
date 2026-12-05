@@ -29,6 +29,7 @@ public partial class LibraryViewModel : ViewModelBase
     private readonly RunnerPreferences _runnerPreferences = new();
     private readonly CatalogClient _catalog;
     private readonly LocalGameState _gameState;
+    private readonly BoxArtIndex _boxArt;
 
     /// <summary>False until the first sync, which is the one allowed to start from the cache.</summary>
     private bool _hasRefreshed;
@@ -87,8 +88,10 @@ public partial class LibraryViewModel : ViewModelBase
         DownloadEngine downloads,
         CatalogClient catalog,
         LocalGameState gameState,
+        BoxArtIndex boxArt,
         string installRoot)
     {
+        _boxArt = boxArt;
         _catalog = catalog;
         _gameState = gameState;
         _library = library;
@@ -184,7 +187,7 @@ public partial class LibraryViewModel : ViewModelBase
         // ordering, which would otherwise be lost the moment the grid sorts by title.
         _allGames.Clear();
         _allGames.AddRange(games
-            .Select((game, index) => new GameTileViewModel(game, _covers) { LibraryOrder = index }));
+            .Select((game, index) => new GameTileViewModel(game, _covers, _boxArt) { LibraryOrder = index }));
 
         Categories.Clear();
         foreach (var category in _allGames

@@ -14,7 +14,8 @@ public class CatalogClientTests
           "_links": {
             "self": { "href": "https://api.gog.com/v2/games/1462173886" },
             "backgroundImage": { "href": "https://images.gog-statics.com/5053ea4f.jpg" },
-            "galaxyBackgroundImage": { "href": "https://images.gog-statics.com/027571c2.jpg" }
+            "galaxyBackgroundImage": { "href": "https://images.gog-statics.com/027571c2.jpg" },
+            "boxArtImage": { "href": "https://images.gog-statics.com/d10f734e.jpg" }
           },
           "_embedded": {
             "product": {
@@ -83,6 +84,7 @@ public class CatalogClientTests
         Assert.Equal(["Multi-player", "Single-player"], product.Features);
         Assert.Equal(new DateTimeOffset(1999, 5, 31, 0, 0, 0, TimeSpan.FromHours(2)), product.ReleasedAt);
         Assert.Equal("https://images.gog-statics.com/027571c2.jpg", product.BackgroundImage?.ToString());
+        Assert.Equal("https://images.gog-statics.com/d10f734e.jpg", product.BoxArtImage?.ToString());
         Assert.Equal(
             "Those intrepid invertebrates return with a vengeance.\n\n• Use over 55 weapons.\n• Play a 40 mission campaign.",
             product.Description);

@@ -35,6 +35,9 @@ public sealed record ProductInfo
     /// </summary>
     public Uri? BackgroundImage { get; init; }
 
+    /// <summary>Portrait box art, 342×482 — the cover Galaxy and Heroic show in their library grids.</summary>
+    public Uri? BoxArtImage { get; init; }
+
     /// <summary>One entry per operating system the store lists.</summary>
     public IReadOnlyList<SystemRequirements> Requirements { get; init; } = [];
 
