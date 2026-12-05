@@ -33,6 +33,8 @@ var libraryRoot = TakeOption(arguments, "--library");
 var galaxyPort = int.TryParse(TakeOption(arguments, "--port"), out var port) ? port : CommunicationService.DefaultPort;
 var captureDirectory = TakeOption(arguments, "--capture");
 var requestedExtra = int.TryParse(TakeOption(arguments, "--extra"), out var extraIndex) ? extraIndex : (int?)null;
+var downloadSaves = TakeFlag(arguments, "--download");
+var uploadSaves = TakeFlag(arguments, "--upload");
 var parallelChunks = int.TryParse(TakeOption(arguments, "--parallel"), out var parsed) ? parsed : 4;
 var command = arguments.FirstOrDefault();
 var argument = arguments.Skip(1).FirstOrDefault();
@@ -88,6 +90,9 @@ try
 
         case "galaxy-service":
             return await GalaxyServiceAsync();
+
+        case "saves":
+            return await SavesAsync();
 
         case null or "help" or "--help" or "-h":
             PrintUsage();
@@ -676,6 +681,289 @@ async Task<ResolveOptions> ResolveOptionsAsync(GogSession session) => new()
     OwnedProductIds = (await session.Embed.GetOwnedProductIdsAsync()).ToHashSet(),
 };
 
+/// <summary>
+/// Read-only spike for cloud saves. Shapes follow Heroic's gogdl (saves.py) and are unverified:
+/// remote-config says where a game keeps its saves, cloudstorage.gog.com holds them, addressed by
+/// the game's own client id and signed with a token issued to that client.
+/// </summary>
+async Task<int> SavesAsync()
+{
+    if (!long.TryParse(argument, out var productId))
+    {
+        Console.Error.WriteLine("Usage: saves <productId> [--os windows|osx] [--download --out <dir>]");
+        return 2;
+    }
+
+    using var clients = CreateSession();
+    var builds = await clients.Builds.GetBuildsAsync(productId, operatingSystem);
+    var build = builds.Items.FirstOrDefault(candidate => candidate.Branch is null);
+    if (build?.Link is null)
+    {
+        Console.Error.WriteLine($"No default-branch build for {productId} on {operatingSystem}.");
+        return 1;
+    }
+
+    // The game's own Galaxy credentials live in the build manifest.
+    using var manifest = JsonDocument.Parse(await clients.Cdn.GetMetaJsonAsync(build.Link));
+    var clientId = manifest.RootElement.TryGetProperty("clientId", out var id) ? id.GetString() : null;
+    var clientSecret = manifest.RootElement.TryGetProperty("clientSecret", out var secret) ? secret.GetString() : null;
+    if (clientId is null || clientSecret is null)
+    {
+        Console.Error.WriteLine($"Build {build.BuildId} carries no client credentials.");
+        return 1;
+    }
+
+    Console.WriteLine($"Product {productId}, build {build.BuildId} ({operatingSystem}), client {clientId}");
+    Console.WriteLine();
+
+    using var http = new HttpClient(
+        dumpDirectory is null
+            ? new HttpClientHandler()
+            : new ResponseDumpHandler(dumpDirectory, Console.Error) { InnerHandler = new HttpClientHandler() });
+
+    var platformKey = operatingSystem switch { "osx" => "MacOS", "linux" => "Linux", _ => "Windows" };
+    var saveLocations = new List<(string Name, string Template)>();
+
+    // 1. Where the saves are. Public; gogdl sends no token.
+    var configUri = new Uri(
+        $"https://remote-config.gog.com/components/galaxy_client/clients/{clientId}?component_version=2.0.45");
+    Console.WriteLine($"GET {configUri}");
+    using (var response = await http.GetAsync(configUri))
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        Console.WriteLine($"  {(int)response.StatusCode} {response.StatusCode}, {body.Length:N0} bytes");
+        if (response.IsSuccessStatusCode)
+        {
+            Console.WriteLine($"  -> {Save($"remote-config-{productId}.json", body)}");
+            using var config = JsonDocument.Parse(body);
+            if (config.RootElement.TryGetProperty("content", out var content) &&
+                content.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var platform in content.EnumerateObject())
+                {
+                    // Beside the platforms sits content.cloudStorage, holding only the quota.
+                    if (platform.Name == "cloudStorage")
+                    {
+                        Console.WriteLine($"  quota: {platform.Value.GetProperty("quota")} bytes");
+                        continue;
+                    }
+
+                    Console.WriteLine($"  {platform.Name}:");
+                    if (!platform.Value.TryGetProperty("cloudStorage", out var storage))
+                    {
+                        Console.WriteLine("    (no cloudStorage)");
+                        continue;
+                    }
+
+                    Console.WriteLine($"    enabled: {storage.GetProperty("enabled")}");
+                    if (storage.TryGetProperty("locations", out var locations))
+                    {
+                        foreach (var location in locations.EnumerateArray())
+                        {
+                            Console.WriteLine($"    {location.GetProperty("name")}: {location.GetProperty("location")}");
+                            if (platform.Name == platformKey && storage.GetProperty("enabled").GetBoolean())
+                            {
+                                saveLocations.Add((location.GetProperty("name").GetString()!,
+                                    location.GetProperty("location").GetString()!));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        else
+        {
+            Console.WriteLine($"  {body}");
+        }
+    }
+
+    Console.WriteLine();
+
+    // 2. A token for the game's own client, as the Galaxy service gets one.
+    var gameTokens = await clients.Auth.GetTokenForClientAsync(clientId, clientSecret);
+    Console.WriteLine($"Token for client {clientId}: user id {gameTokens.UserId}");
+
+    var storageRoot = $"https://cloudstorage.gog.com/v1/{gameTokens.UserId}/{clientId}";
+
+    if (uploadSaves)
+    {
+        Console.WriteLine();
+        foreach (var (name, template) in saveLocations)
+        {
+            if (ResolveSaveLocation(template) is not { } directory)
+            {
+                Console.WriteLine($"  {name}: cannot resolve {template} on this machine");
+                continue;
+            }
+
+            if (!Directory.Exists(directory))
+            {
+                Console.WriteLine($"  {name}: {directory} does not exist");
+                continue;
+            }
+
+            foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(directory, path).Replace('\\', '/');
+                var compressed = GzipBytes(await File.ReadAllBytesAsync(path));
+                var modified = new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
+
+                // As gogdl sends it: gzipped body, Etag = MD5 of the gzipped bytes, and the local
+                // modification time as ISO 8601 in UTC.
+                using var put = new HttpRequestMessage(HttpMethod.Put, $"{storageRoot}/{name}/{relative}")
+                {
+                    Content = new ByteArrayContent(compressed),
+                };
+                put.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", gameTokens.AccessToken);
+                put.Headers.TryAddWithoutValidation("Etag", Convert.ToHexStringLower(MD5.HashData(compressed)));
+                put.Headers.TryAddWithoutValidation(
+                    "X-Object-Meta-LocalLastModified",
+                    modified.ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'+00:00'", System.Globalization.CultureInfo.InvariantCulture));
+                put.Content.Headers.ContentEncoding.Add("gzip");
+
+                using var putResponse = await http.SendAsync(put);
+                var putBody = await putResponse.Content.ReadAsStringAsync();
+                Console.WriteLine($"PUT {name}/{relative} ({compressed.Length:N0} bytes gzipped, modified {modified:O}): " +
+                                  $"{(int)putResponse.StatusCode} {putResponse.StatusCode} {putBody}");
+                foreach (var header in putResponse.Headers)
+                {
+                    Console.WriteLine($"      {header.Key}: {string.Join(",", header.Value)}");
+                }
+            }
+        }
+
+        Console.WriteLine();
+    }
+
+    // 3. What the cloud holds.
+    using var list = new HttpRequestMessage(HttpMethod.Get, storageRoot);
+    list.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", gameTokens.AccessToken);
+    list.Headers.Accept.ParseAdd("application/json");
+    Console.WriteLine($"GET {storageRoot}");
+    using var listed = await http.SendAsync(list);
+    var listing = await listed.Content.ReadAsStringAsync();
+    Console.WriteLine($"  {(int)listed.StatusCode} {listed.StatusCode}, {listing.Length:N0} bytes");
+    if (!listed.IsSuccessStatusCode)
+    {
+        Console.WriteLine($"  {listing}");
+        return 1;
+    }
+
+    Console.WriteLine($"  -> {Save($"cloudstorage-{productId}.json", listing)}");
+    using var files = JsonDocument.Parse(listing);
+    if (files.RootElement.ValueKind != JsonValueKind.Array)
+    {
+        JsonOutline.Print(files.RootElement);
+        return 0;
+    }
+
+    Console.WriteLine($"  {files.RootElement.GetArrayLength()} file(s):");
+    foreach (var file in files.RootElement.EnumerateArray())
+    {
+        Console.WriteLine($"    {file}");
+    }
+
+    if (!downloadSaves)
+    {
+        Console.WriteLine();
+        Console.WriteLine("Pass --download to fetch them into --out.");
+        return 0;
+    }
+
+    // 4. The files themselves, written exactly as served so the encoding can be inspected.
+    var saveRoot = Path.Combine(outputDirectory, $"saves-{productId}");
+    foreach (var file in files.RootElement.EnumerateArray())
+    {
+        if (!file.TryGetProperty("name", out var nameElement) || nameElement.GetString() is not { } name)
+        {
+            continue;
+        }
+
+        var target = Path.GetFullPath(Path.Combine(saveRoot, name));
+        if (!target.StartsWith(Path.GetFullPath(saveRoot) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            Console.WriteLine($"  skipping {name}: escapes {saveRoot}");
+            continue;
+        }
+
+        using var get = new HttpRequestMessage(HttpMethod.Get, $"{storageRoot}/{name}");
+        get.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", gameTokens.AccessToken);
+        using var fetched = await http.SendAsync(get);
+        var bytes = await fetched.Content.ReadAsByteArrayAsync();
+        Console.WriteLine($"  {name}: {(int)fetched.StatusCode}, {bytes.Length:N0} bytes, " +
+                          $"Content-Encoding {string.Join(",", fetched.Content.Headers.ContentEncoding)}, " +
+                          $"Content-Type {fetched.Content.Headers.ContentType}, " +
+                          $"gzip magic {(bytes is [0x1F, 0x8B, ..] ? "yes" : "no")}");
+        foreach (var header in fetched.Headers.Concat(fetched.Content.Headers)
+                     .Where(header => header.Key.StartsWith("X-Object", StringComparison.OrdinalIgnoreCase)
+                                      || header.Key.Equals("ETag", StringComparison.OrdinalIgnoreCase)
+                                      || header.Key.Equals("Last-Modified", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine($"      {header.Key}: {string.Join(",", header.Value)}");
+        }
+
+        if (fetched.IsSuccessStatusCode)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            await File.WriteAllBytesAsync(target, bytes);
+
+            // Compare with the local copy, through the location the name is prefixed with.
+            var separator = name.IndexOf('/', StringComparison.Ordinal);
+            var location = separator < 0 ? default : saveLocations.FirstOrDefault(l => l.Name == name[..separator]);
+            if (location.Template is not null && ResolveSaveLocation(location.Template) is { } directory &&
+                Path.Combine(directory, name[(separator + 1)..]) is var local && File.Exists(local))
+            {
+                var content = bytes is [0x1F, 0x8B, ..] ? GunzipBytes(bytes) : bytes;
+                var localBytes = await File.ReadAllBytesAsync(local);
+                var same = content.AsSpan().SequenceEqual(localBytes);
+                Console.WriteLine($"      {(same ? "matches" : "DIFFERS FROM")} {local}{(bytes is [0x1F, 0x8B, ..] ? " after gunzip" : "")}");
+            }
+        }
+    }
+
+    Console.WriteLine($"  -> {saveRoot}");
+    return 0;
+}
+
+/// <summary>The macOS templates seen so far; Windows ones need a Wine prefix to mean anything here.</summary>
+static string? ResolveSaveLocation(string template)
+{
+    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    var roots = new Dictionary<string, string>
+    {
+        ["<?APPLICATION_SUPPORT?>"] = Path.Combine(home, "Library", "Application Support"),
+    };
+
+    foreach (var (token, root) in roots)
+    {
+        if (template.StartsWith(token, StringComparison.Ordinal))
+        {
+            return root + template[token.Length..];
+        }
+    }
+
+    return null;
+}
+
+static byte[] GzipBytes(byte[] data)
+{
+    using var output = new MemoryStream();
+    using (var gzip = new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.Optimal))
+    {
+        gzip.Write(data);
+    }
+
+    return output.ToArray();
+}
+
+static byte[] GunzipBytes(byte[] data)
+{
+    using var input = new System.IO.Compression.GZipStream(new MemoryStream(data), System.IO.Compression.CompressionMode.Decompress);
+    using var output = new MemoryStream();
+    input.CopyTo(output);
+    return output.ToArray();
+}
+
 string Save(string fileName, string json)
 {
     Directory.CreateDirectory(outputDirectory);
@@ -773,6 +1061,9 @@ void PrintUsage()
           stats <id>         Print achievement/playtime stats, plus the raw sessions response body
                               (gameplay.gog.com is undocumented — this is how to verify decoding
                               against a real account)
+          saves <id>         Where GOG says a game keeps its saves, and what its cloud storage holds;
+                             --download also fetches each file into --out; --upload first sends
+                             the local saves (macOS locations only) — that writes to the account
           galaxy-service     Stand in for Galaxy's local Communication Service, logging every message a
                              game sends it; answers sign-in, achievements and stats, so
                              unlocks reach GOG
