@@ -202,8 +202,10 @@ in the game page's **⋮** menu, or **Open folder** next to the sync status. The
 names for cloud saves, so it's only offered for games that have cloud saves on your platform. (Some
 don't: The Coma 2 keeps cloud saves on Windows but not on macOS.)
 
-This works for native builds (tested on macOS). Windows games running in CrossOver or Wine don't
-sync yet: their saves live inside the bottle, which Goggles doesn't map yet.
+Windows games running in CrossOver or Wine sync too. Their saves live inside the bottle (or Wine
+prefix) you picked under **Run with**, so moving a game to another bottle gives it that bottle's
+saves; the next sync brings the cloud's copy into it. Native games have been tested end to end on
+macOS; for CrossOver, finding the saves in a bottle has been checked, a full play session not yet.
 
 ## Layout
 
@@ -227,8 +229,7 @@ download engine can't accidentally touch the UI thread.
 - [x] Download engine — multi-threaded, resumable, checksum-verified
 - [ ] Install execution — running bundled dependencies and redistributables
 - [x] Launch — native builds, via the play tasks GOG ships with each install
-- [x] Cloud save sync for native games, compatible with GOG Galaxy
-- [ ] Cloud saves for Windows games running in CrossOver or Wine
+- [x] Cloud save sync, compatible with GOG Galaxy — native games, and Windows games in CrossOver or Wine
 - [x] Achievement and stats sync for native games — Goggles' own stand-in for Galaxy's local service
 - [ ] Achievements for Windows games running in CrossOver or Wine
 - [ ] Delta patching *(deferred — v1 does full downloads only)*

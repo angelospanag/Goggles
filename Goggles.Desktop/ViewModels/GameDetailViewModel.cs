@@ -543,7 +543,7 @@ public partial class GameDetailViewModel : ViewModelBase
     {
         SaveFolders.Clear();
         if (build.ClientId is { } clientId &&
-            SaveLocationResolver.ForNativeBuild(TargetOs, installPath) is { } locations)
+            SaveLocationResolver.ForBuild(TargetOs, installPath, NeedsRunner ? SelectedRunner : null) is { } locations)
         {
             foreach (var folder in await _cloudSaves.GetSaveFoldersAsync(clientId, TargetOs, locations))
             {
@@ -578,8 +578,8 @@ public partial class GameDetailViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Whether Goggles can sync this game's saves: installed, a native build (a Windows build under
-    /// Wine keeps its saves inside the prefix, not mapped yet), and a manifest with Galaxy credentials.
+    /// Whether Goggles can sync this game's saves: installed, natively or with a runner whose prefix
+    /// is known (a Windows build keeps its saves in there), and a manifest with Galaxy credentials.
     /// Whether GOG keeps cloud saves for it at all is only known after the first sync.
     /// </summary>
     public bool CanSyncSaves => IsInstalled && SaveRequest() is not null;
@@ -786,7 +786,7 @@ public partial class GameDetailViewModel : ViewModelBase
     private SaveSyncRequest? SaveRequest(SaveConflictChoice? conflicts = null)
     {
         if (_build is not { ClientId: { } clientId, ClientSecret: { } clientSecret } || InstallPath is not { } installPath ||
-            SaveLocationResolver.ForNativeBuild(TargetOs, installPath) is not { } locations)
+            SaveLocationResolver.ForBuild(TargetOs, installPath, NeedsRunner ? SelectedRunner : null) is not { } locations)
         {
             return null;
         }
@@ -827,7 +827,7 @@ public partial class GameDetailViewModel : ViewModelBase
             // Bring the cloud's saves down first. A conflict stops here: the game would overwrite one
             // side or the other, so the user chooses before it runs. A sync that fails (offline, say)
             // does not stop the game — Galaxy lets it run too.
-            var saves = runner is null ? SaveRequest() : null;
+            var saves = SaveRequest();
             if (saves is not null && !await _cloudSaves.SyncAsync(Tile.Id, saves) && Saves.HasConflict)
             {
                 return;
@@ -902,6 +902,15 @@ public partial class GameDetailViewModel : ViewModelBase
         }
 
         UpdateCanPlay();
+
+        // A Windows build's saves live in the runner's prefix, so another bottle means other saves.
+        OnPropertyChanged(nameof(CanSyncSaves));
+        SyncSavesCommand.NotifyCanExecuteChanged();
+        if (!_isLoadingRunners && _build is not null && InstallPath is { } installPath)
+        {
+            _ = LoadSaveFoldersAsync(_build, installPath);
+        }
+
         OnPropertyChanged(nameof(RunnerKind));
         OnPropertyChanged(nameof(RunnerBottleLabel));
         OnPropertyChanged(nameof(RunnerBottle));

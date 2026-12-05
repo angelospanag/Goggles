@@ -46,10 +46,8 @@ public static class WindowsRunnerDiscovery
             runners.AddRange(Directory
                 .EnumerateDirectories(crossOverBottlesDirectory)
                 .Where(bottle => File.Exists(Path.Combine(bottle, "cxbottle.conf")))
-                .Select(Path.GetFileName)
-                .OfType<string>()
                 .Order(StringComparer.OrdinalIgnoreCase)
-                .Select(bottle => crossOver with { Bottle = bottle }));
+                .Select(bottle => crossOver with { Bottle = Path.GetFileName(bottle), BottlePath = bottle }));
         }
 
         if (wineCandidates.FirstOrDefault(File.Exists) is { } wine)

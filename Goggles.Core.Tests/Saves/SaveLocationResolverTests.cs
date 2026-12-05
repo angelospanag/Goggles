@@ -1,4 +1,5 @@
 using Goggles.Core.Api.RemoteConfig.Models;
+using Goggles.Core.Launching;
 using Goggles.Core.Saves;
 
 namespace Goggles.Core.Tests.Saves;
@@ -31,6 +32,34 @@ public class SaveLocationResolverTests
         Assert.Equal(
             Path.Combine("/bottle/drive_c/users/crossover", "AppData", "LocalLow", "DevespressoGames", "TheComa2ViciousSisters"),
             folder?.Directory);
+    }
+
+    [Fact]
+    public void A_windows_build_under_crossover_keeps_its_saves_in_the_bottle()
+    {
+        var runner = new CrossOverRunner { AppPath = "/CrossOver.app", Bottle = "Games", BottlePath = "/Bottles/Games" };
+
+        var folder = SaveLocationResolver.ForBuild("windows", "/Games/Coma2", runner)?.Resolve(new CloudSaveLocation(
+            "saves", "<?APPLICATION_DATA_LOCAL_LOW?>/DevespressoGames/TheComa2ViciousSisters"));
+
+        Assert.Equal(
+            Path.Combine("/Bottles/Games", "drive_c", "users", "crossover", "AppData", "LocalLow", "DevespressoGames", "TheComa2ViciousSisters"),
+            folder?.Directory);
+    }
+
+    [Fact]
+    public void A_runner_whose_prefix_is_unknown_cannot_resolve_saves() =>
+        Assert.Null(SaveLocationResolver.ForBuild(
+            "windows", "/Games/Coma2", new CrossOverRunner { AppPath = "/CrossOver.app", Bottle = "Games" }));
+
+    [Fact]
+    public void Each_bottle_is_its_own_scope_and_a_native_build_has_none()
+    {
+        var games = SaveLocationResolver.ForWindows("/Games/x", "/Bottles/Games/drive_c/users/crossover");
+        var steam = SaveLocationResolver.ForWindows("/Games/x", "/Bottles/Steam/drive_c/users/crossover");
+
+        Assert.NotEqual(games.Scope, steam.Scope);
+        Assert.Null(SaveLocationResolver.ForMac("/Games/x.app", "/Users/me").Scope);
     }
 
     [Fact]

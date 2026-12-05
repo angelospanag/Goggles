@@ -38,7 +38,8 @@ public sealed class SaveSyncRecord
     public static SaveSyncRecord InMemory() => new(null);
 
     /// <summary>
-    /// Reads the record for <paramref name="clientId"/> under <paramref name="root"/>, or starts an empty
+    /// Reads the record for <paramref name="clientId"/> under <paramref name="root"/> — one per
+    /// <paramref name="scope"/> (see <see cref="SaveLocationResolver.Scope"/>) — or starts an empty
     /// one. An unreadable file reads as empty, which costs only a conflict prompt per file: with
     /// nothing recorded, files on both sides that differ cannot be told apart from a real conflict.
     /// </summary>
@@ -46,6 +47,7 @@ public sealed class SaveSyncRecord
         string root,
         string userId,
         string clientId,
+        string? scope = null,
         CancellationToken cancellationToken = default)
     {
         if (!IsDigits(userId) || !IsDigits(clientId))
@@ -53,7 +55,11 @@ public sealed class SaveSyncRecord
             return InMemory();
         }
 
-        var record = new SaveSyncRecord(System.IO.Path.Combine(root, userId, clientId + ".json"));
+        // A scope is a path; it names the file only through a hash of it.
+        var suffix = scope is null
+            ? ""
+            : "-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(scope)))[..12];
+        var record = new SaveSyncRecord(System.IO.Path.Combine(root, userId, clientId + suffix + ".json"));
         if (!File.Exists(record.Path))
         {
             return record;

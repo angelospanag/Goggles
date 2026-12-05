@@ -143,7 +143,8 @@ public sealed class SaveSyncService
             .Where(file => FolderFor(folders, file.Name) is not null)
             .ToList();
         var local = folders.SelectMany(Scan).ToList();
-        var record = await SaveSyncRecord.LoadAsync(_root, userId, request.ClientId, cancellationToken).ConfigureAwait(false);
+        var record = await SaveSyncRecord.LoadAsync(_root, userId, request.ClientId, request.Locations.Scope, cancellationToken)
+            .ConfigureAwait(false);
 
         var steps = SaveSyncPlanner.Plan(local, cloud, record.Files);
         var localByName = local.ToDictionary(file => file.Name, StringComparer.Ordinal);

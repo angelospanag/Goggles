@@ -939,10 +939,19 @@ async Task<int> SyncSavesAsync(GogSession clients, long productId, JsonElement m
     var installDirectory = manifest.TryGetProperty("installDirectory", out var directory) ? directory.GetString() : null;
     var installPath = new GameLibrary(LibraryRoot()).InstallPathFor(productId, installDirectory);
 
-    if (SaveLocationResolver.ForNativeBuild(operatingSystem, installPath) is not { } locations)
+    // A Windows build off Windows syncs the saves in the runner the desktop app would use for it.
+    var runner = operatingSystem == "windows" && !OperatingSystem.IsWindows()
+        ? new RunnerPreferences().Choose(productId, WindowsRunnerDiscovery.Find())
+        : null;
+    if (SaveLocationResolver.ForBuild(operatingSystem, installPath, runner) is not { } locations)
     {
-        Console.Error.WriteLine($"Syncing {operatingSystem} saves on this machine needs a Wine prefix, which is not supported yet.");
+        Console.Error.WriteLine($"No way to run {operatingSystem} builds here, so no saves to sync: install CrossOver or Wine.");
         return 2;
+    }
+
+    if (runner is not null)
+    {
+        Console.WriteLine($"Saves in {runner.DisplayName}: {runner.UserProfile}");
     }
 
     SaveConflictChoice? choice = keepSide switch

@@ -18,7 +18,9 @@ public sealed class SaveSyncServiceTests : IDisposable
         {"version":"1.2.37","content":{
           "MacOS":{"cloudStorage":{"enabled":true,"locations":[
             {"name":"saves","location":"<?APPLICATION_SUPPORT?>/Studio/Game/GOG_cloud"}]}},
-          "Windows":{"cloudStorage":{"enabled":false,"locations":[]}},
+          "Windows":{"cloudStorage":{"enabled":true,"locations":[
+            {"name":"saves","location":"<?APPLICATION_DATA_LOCAL_LOW?>/Studio/Game"}]}},
+          "Linux":{"cloudStorage":{"enabled":false,"locations":[]}},
           "cloudStorage":{"quota":209715200}},"bases":[]}
         """;
 
@@ -167,6 +169,47 @@ public sealed class SaveSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Moving_a_game_between_bottles_never_sends_the_old_bottles_save_over_a_newer_one()
+    {
+        var bottleA = Path.Combine(_home, "A", "drive_c", "users", "crossover");
+        var bottleB = Path.Combine(_home, "B", "drive_c", "users", "crossover");
+        string SaveIn(string profile) => Path.Combine(profile, "AppData", "LocalLow", "Studio", "Game", "SaveGame.dat");
+
+        void Write(string profile, string content, DateTimeOffset modified)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SaveIn(profile))!);
+            File.WriteAllText(SaveIn(profile), content);
+            File.SetLastWriteTimeUtc(SaveIn(profile), modified.UtcDateTime);
+        }
+
+        Task<SaveSyncResult> SyncIn(string profile) => _service.SyncAsync(
+            new SaveSyncRequest
+            {
+                ClientId = ClientId,
+                ClientSecret = "secret",
+                Os = "windows",
+                Locations = SaveLocationResolver.ForWindows("/Games/game", profile),
+            },
+            TestContext.Current.CancellationToken);
+
+        Write(bottleA, "v1", Then);
+        Assert.Equal([Name], (await SyncIn(bottleA)).Uploaded);
+
+        // Moved to bottle B: the save comes down, the game saves again, and that goes up.
+        Assert.Equal([Name], (await SyncIn(bottleB)).Downloaded);
+        Write(bottleB, "v2", Then.AddDays(1));
+        Assert.Equal([Name], (await SyncIn(bottleB)).Uploaded);
+
+        // Back in bottle A, whose save nobody touched: the newer one comes down instead.
+        var back = await SyncIn(bottleA);
+
+        Assert.Empty(back.Uploaded);
+        Assert.Equal([Name], back.Downloaded);
+        Assert.Equal("v2", File.ReadAllText(SaveIn(bottleA)));
+        Assert.Equal("v2", Encoding.UTF8.GetString(FakeCloudStorage.Inflate(_cloud.Objects[Name].Stored)));
+    }
+
+    [Fact]
     public async Task A_platform_without_cloud_saves_touches_nothing()
     {
         var result = await _service.SyncAsync(
@@ -174,8 +217,8 @@ public sealed class SaveSyncServiceTests : IDisposable
             {
                 ClientId = ClientId,
                 ClientSecret = "secret",
-                Os = "windows",
-                Locations = SaveLocationResolver.ForWindows("/Games/game", "/profile"),
+                Os = "linux",
+                Locations = SaveLocationResolver.ForLinux("/Games/game"),
             },
             TestContext.Current.CancellationToken);
 
