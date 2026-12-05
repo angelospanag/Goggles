@@ -105,8 +105,10 @@ public sealed class DownloadEngine
 
             using var handle = File.OpenHandle(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
 
-            // Never shrink: a longer file is a partial download to be resumed, not a mistake.
-            if (RandomAccess.GetLength(handle) < file.Size)
+            // Exactly the manifest's size, shrinking if need be. Within one build a file is always
+            // sized up front, so a longer one is left over from another build — an update, or a
+            // repair over a different version — and its tail would survive as garbage.
+            if (RandomAccess.GetLength(handle) != file.Size)
             {
                 RandomAccess.SetLength(handle, file.Size);
             }

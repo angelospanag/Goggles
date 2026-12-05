@@ -162,6 +162,25 @@ public class DownloadEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task Updating_to_a_build_with_a_shorter_file_leaves_no_trailing_bytes()
+    {
+        var engine = CreateEngine(out _);
+        var path = Path.Combine(_directory, "game.bin");
+        var older = Content(200);
+        await engine.DownloadAsync(BuildFor(("game.bin", older)), _directory, cancellationToken: TestContext.Current.CancellationToken);
+
+        // The new build keeps the first two chunks and is shorter.
+        var newer = older[..(ChunkSize * 2 + 10)];
+        newer[^1] ^= 0xFF;
+        var report = await engine.DownloadAsync(
+            BuildFor(("game.bin", newer)), _directory, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(newer, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+        Assert.Equal(2, report.ChunksSkipped);
+        Assert.Equal(1, report.ChunksDownloaded);
+    }
+
+    [Fact]
     public async Task Retries_a_failing_chunk_and_recovers()
     {
         var content = Content(64);

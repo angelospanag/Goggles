@@ -119,6 +119,7 @@ chunk <id> <md5>        download a single depot chunk and verify its checksums
 resolve <id>            list the files a build would install
 download <id>           download a build (resumable; --parallel N, --verify, --lang, --out)
 play <id>               launch an installed game (--dry-run to just resolve it)
+update <id>             update an installed game, downloading only what changed (--dry-run)
 uninstall <id>          delete an installed game (dry run unless --yes)
 galaxy-service          run Galaxy's local service by hand, logging every message (--capture <dir>)
 saves <id> --os osx     where a game keeps its saves and what its cloud holds (--download)
@@ -232,7 +233,9 @@ download engine can't accidentally touch the UI thread.
 - [x] Cloud save sync, compatible with GOG Galaxy — native games, and Windows games in CrossOver or Wine
 - [x] Achievement and stats sync for native games — Goggles' own stand-in for Galaxy's local service
 - [ ] Achievements for Windows games running in CrossOver or Wine
-- [ ] Delta patching *(deferred — v1 does full downloads only)*
+- [x] Game updates — installed games are checked against GOG, and an update downloads only the
+      chunks that changed and removes files the new version dropped
+- [ ] Delta patching with GOG's own patch files
 - [x] Windows games on macOS and Linux through CrossOver (any bottle) or Wine, chosen per game
 - [ ] Creating CrossOver bottles and managing Wine builds from Goggles
 - [ ] Proton (via umu) on Linux

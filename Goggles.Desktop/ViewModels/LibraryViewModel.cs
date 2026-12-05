@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Goggles.Core.Api;
 using Goggles.Core.Api.Auth;
 using Goggles.Core.Api.Catalog;
 using Goggles.Core.Api.Embed;
@@ -41,6 +42,11 @@ public partial class LibraryViewModel : ViewModelBase
     /// <summary>False until the first sync, which is the one allowed to start from the cache.</summary>
     private bool _hasRefreshed;
 
+    /// <summary>Update checks already made, by product: the build checked and the answer. Kept per
+    /// installed build, so re-showing the library does not ask again, and updating does.</summary>
+    private readonly Dictionary<long, (string BuildId, bool HasUpdate)> _updateChecks = [];
+
+    private CancellationTokenSource? _updateChecking;
     private CancellationTokenSource? _coverLoading;
     private CancellationTokenSource? _statsLoading;
 
@@ -120,6 +126,7 @@ public partial class LibraryViewModel : ViewModelBase
         {
             RefreshInstalledState();
             ApplyFilter();
+            StartCheckingForUpdates();
         };
         _installRoot = installRoot;
     }
@@ -220,6 +227,7 @@ public partial class LibraryViewModel : ViewModelBase
 
         RefreshInstalledState();
         ApplyFilter();
+        StartCheckingForUpdates();
         OnPropertyChanged(nameof(PlayableCount));
         OnPropertyChanged(nameof(IsEmpty));
 
@@ -249,19 +257,64 @@ public partial class LibraryViewModel : ViewModelBase
     /// </summary>
     private GameTileViewModel? FindGame(long productId) => _allGames.Find(game => game.Id == productId);
 
+    private void StartCheckingForUpdates()
+    {
+        _updateChecking?.Cancel();
+        _updateChecking?.Dispose();
+        _updateChecking = new CancellationTokenSource();
+        _ = CheckForUpdatesAsync(_updateChecking.Token);
+    }
+
+    /// <summary>One build-list request per installed game not yet checked at its current build.
+    /// One at a time: installed games are few, and this is never urgent.</summary>
+    private async Task CheckForUpdatesAsync(CancellationToken token)
+    {
+        foreach (var installed in new GameLibrary(_installRoot).Scan())
+        {
+            if (installed.BuildId is not { } buildId || FindGame(installed.ProductId) is not { } tile ||
+                (_updateChecks.TryGetValue(installed.ProductId, out var known) && known.BuildId == buildId))
+            {
+                continue;
+            }
+
+            try
+            {
+                var status = await _manifests.CheckForUpdateAsync(
+                    installed.ProductId, GameDetailViewModel.ChooseOs(tile.PlatformFlags), buildId, token);
+                _updateChecks[installed.ProductId] = (buildId, status.IsUpdateAvailable);
+
+                // Looked up again: a sync may have rebuilt the tiles meanwhile.
+                if (FindGame(installed.ProductId) is { IsInstalled: true } current)
+                {
+                    current.HasUpdate = status.IsUpdateAvailable;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception exception) when (exception is GogApiException or GogAuthException or HttpRequestException)
+            {
+            }
+        }
+    }
+
     private void RefreshInstalledState()
     {
-        var installed = new GameLibrary(_installRoot)
-            .Scan()
-            .Select(game => game.ProductId)
-            .ToHashSet();
+        var installed = new Dictionary<long, string?>();
+        foreach (var game in new GameLibrary(_installRoot).Scan())
+        {
+            installed.TryAdd(game.ProductId, game.BuildId);
+        }
 
         foreach (var game in _allGames)
         {
             // GOG's marker file arrives early in a download, so a game still downloading is not
             // installed yet. Tiles are rebuilt by a sync, so the running job is handed over here too.
             game.Install = _installs.Find(game.Id);
-            game.IsInstalled = game.Install is null && installed.Contains(game.Id);
+            game.IsInstalled = game.Install is null && installed.ContainsKey(game.Id);
+            game.HasUpdate = game.IsInstalled && installed[game.Id] is { } buildId &&
+                             _updateChecks.TryGetValue(game.Id, out var check) && check.BuildId == buildId && check.HasUpdate;
         }
 
         InstalledCount = _allGames.Count(game => game.IsInstalled);
@@ -371,6 +424,7 @@ public partial class LibraryViewModel : ViewModelBase
     {
         _coverLoading?.Cancel();
         _statsLoading?.Cancel();
+        _updateChecking?.Cancel();
         _installs.CancelAll();
     }
 

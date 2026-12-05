@@ -28,6 +28,10 @@ public partial class GameTileViewModel : ViewModelBase
     [ObservableProperty]
     public partial InstallJob? Install { get; set; }
 
+    /// <summary>GOG has a newer build than the one installed.</summary>
+    [ObservableProperty]
+    public partial bool HasUpdate { get; set; }
+
     [ObservableProperty]
     public partial bool IsLoadingStats { get; set; }
 

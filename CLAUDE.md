@@ -565,6 +565,23 @@ there is nothing to corrupt or clean up. Files are pre-sized and written at offs
 `RandomAccess`, so parallel workers never contend. Retries rotate CDN endpoints and re-fetch the
 secure link on 403, since signing tokens expire mid-download.
 
+### Updates
+
+`goggame-{id}.info` records the installed `buildId` but not its branch, so `UpdateStatus.Check` finds
+that build in GOG's list (newest first, every branch) and compares it with the newest on the same
+branch; a build GOG no longer lists is compared with the default branch. An update is the new build
+downloaded over the old one — the engine re-hashes chunks in place and fetches only what differs —
+followed by deleting what only the old build had (`BuildDiff`, `GameUpdater.RemoveFiles`, guarded
+like the uninstaller). Deletion waits for a complete download, so a failed update never removes files
+the old build still needs. Files are sized exactly to the manifest (they used to be only grown), so a
+file that shrank keeps no tail of the old version.
+
+Confirmed 2026-12-05 with Disney's Hercules (`1117508714`), 1.0 → 1.0 hotfix: 4 changed, 3 added,
+1 removed (`winmm.dll`, replaced by `_inmm.dll` and `dxcfg`), 34 unchanged; 7 chunks downloaded, 47
+kept, and the result passed a full SHA-256 verify. The desktop app checks installed games once per
+build (`Update` badge on the tile, **Update** beside Play); GOG's own patch files (true delta
+patching) are still not used.
+
 Tokens are stored as plaintext JSON in `tokens.json` (mode 600) in the app data folder —
 `~/Library/Application Support/Goggles/` on macOS, `~/.config/Goggles/` on Linux, `%APPDATA%\Goggles\`
 on Windows (`Environment.SpecialFolder.ApplicationData`), beside `library.json` and the rest. OS-backed secure

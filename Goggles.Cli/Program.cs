@@ -88,6 +88,9 @@ try
         case "play":
             return await PlayAsync();
 
+        case "update":
+            return await UpdateAsync();
+
         case "uninstall":
             return UninstallGame();
 
@@ -578,6 +581,97 @@ async Task<int> DownloadAsync()
             $"\r{progress.Fraction,7:P1}  {progress.ChunksCompleted:N0}/{progress.TotalChunks:N0} chunks  " +
             $"{Truncate(path, 44),-44}");
     }
+}
+
+/// <summary>
+/// Brings an installed game up to the newest build on its branch: download the new build over the
+/// old one (unchanged chunks are kept), then delete what the new build no longer has.
+/// </summary>
+async Task<int> UpdateAsync()
+{
+    if (!long.TryParse(argument, out var productId))
+    {
+        Console.Error.WriteLine("Usage: update <productId> [--dry-run] [--os ...] [--library <dir>]");
+        return 2;
+    }
+
+    if (new GameLibrary(LibraryRoot()).Find(productId) is not { BuildId: { } installedBuildId } installed)
+    {
+        Console.Error.WriteLine($"{productId} is not installed under {LibraryRoot()}, or its marker names no build.");
+        return 1;
+    }
+
+    // A macOS build installs as the bundle; anything else is whatever --os says.
+    var os = installed.InstallPath.EndsWith(".app", StringComparison.OrdinalIgnoreCase) ? "osx" : operatingSystem;
+    using var clients = CreateSession(new DownloadOptions { MaxParallelChunks = parallelChunks, VerifyFileHashes = verifyHashes });
+    var status = UpdateStatus.Check(await clients.Builds.GetBuildsAsync(productId, os), installedBuildId);
+
+    Console.WriteLine($"{installed.Name ?? productId.ToString()} — installed build {installedBuildId} ({os})");
+    if (!status.IsUpdateAvailable || status.Latest?.BuildId is not { } latestBuildId)
+    {
+        Console.WriteLine(status.Latest is null ? "GOG lists no build to compare with." : "Up to date.");
+        return 0;
+    }
+
+    Console.WriteLine($"Update: build {latestBuildId}, {status.Latest.VersionName} ({status.Latest.DatePublished:yyyy-MM-dd})");
+
+    var options = await ResolveOptionsAsync(clients) with { Os = os };
+    var next = await clients.Manifests.ResolveAsync(productId, options with { BuildId = latestBuildId });
+
+    // The installed build is needed only to know what to delete; one GOG no longer lists is not an
+    // obstacle to updating, it just leaves the old build's extra files where they are.
+    ResolvedBuild? current = null;
+    try
+    {
+        current = await clients.Manifests.ResolveAsync(productId, options with { BuildId = installedBuildId });
+    }
+    catch (GogApiException exception)
+    {
+        Console.WriteLine($"  the installed build cannot be resolved ({exception.Message}); files it alone had will stay");
+    }
+
+    if (current is not null)
+    {
+        var diff = BuildDiff.Compare(current, next);
+        Console.WriteLine(
+            $"  {diff.Changed.Count} changed, {diff.Added.Count} added, {diff.Removed.Count} removed, {diff.Unchanged} unchanged " +
+            $"— at most {Bytes(diff.DownloadSize)} to download");
+        foreach (var file in diff.Changed.Take(10))
+        {
+            Console.WriteLine($"    changed {file.Path}");
+        }
+
+        foreach (var file in diff.Added.Take(10))
+        {
+            Console.WriteLine($"    added   {file.Path}");
+        }
+
+        foreach (var path in diff.Removed.Take(10))
+        {
+            Console.WriteLine($"    removed {path}");
+        }
+    }
+
+    if (dryRun)
+    {
+        return 0;
+    }
+
+    if (!string.Equals(
+            Path.GetFullPath(new GameLibrary(LibraryRoot()).InstallPathFor(productId, next.InstallDirectory)),
+            Path.GetFullPath(installed.InstallPath),
+            StringComparison.Ordinal))
+    {
+        Console.Error.WriteLine($"The new build installs to '{next.InstallDirectory}', not where the old one is; not updating in place.");
+        return 1;
+    }
+
+    var report = await clients.Downloads.DownloadAsync(next, installed.InstallPath);
+    var removed = current is null ? 0 : GameUpdater.RemoveFiles(installed.InstallPath, BuildDiff.Compare(current, next).Removed);
+    Console.WriteLine(
+        $"Updated in {report.Duration.TotalSeconds:N1}s — {report.ChunksDownloaded:N0} chunks downloaded, " +
+        $"{report.ChunksSkipped:N0} kept, {removed} file(s) removed.");
+    return 0;
 }
 
 async Task<int> PlayAsync()
@@ -1140,6 +1234,8 @@ void PrintUsage()
           resolve <id>       Resolve a build into the file list that would be downloaded
           download <id>      Download a build into <library>/<installDirectory>
           play <id>          Launch an installed game (--dry-run resolves without starting it)
+          update <id>        Update an installed game to the newest build on its branch
+                             (--dry-run shows what would change)
           uninstall <id>     Delete an installed game (dry run unless --yes)
           details <id>       Print a game's account details (extras, owned DLC, links);
                              --extra <n> downloads extra n into --out instead

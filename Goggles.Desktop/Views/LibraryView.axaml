@@ -238,6 +238,16 @@
                                                         VerticalAlignment="Top">
                                                     <TextBlock Text="Installed" FontSize="10" Foreground="White" />
                                                 </Border>
+                                                <Border IsVisible="{Binding HasUpdate}"
+                                                        Background="#CC2F6FB5"
+                                                        CornerRadius="3"
+                                                        Padding="6,2"
+                                                        Margin="6"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Top"
+                                                        ToolTip.Tip="A new version is out">
+                                                    <TextBlock Text="Update" FontSize="10" Foreground="White" />
+                                                </Border>
 
                                                 <!-- An install keeps going after its page is closed; this is where it shows. -->
                                                 <ProgressBar IsVisible="{Binding Install, Converter={x:Static ObjectConverters.IsNotNull}}"
@@ -314,6 +324,10 @@
                                                        FontSize="10"
                                                        Opacity="0.6"
                                                        IsVisible="{Binding IsInstalled}" />
+                                            <TextBlock Text="Update"
+                                                       FontSize="10"
+                                                       Foreground="#2F6FB5"
+                                                       IsVisible="{Binding HasUpdate}" />
                                             <ProgressBar IsVisible="{Binding Install, Converter={x:Static ObjectConverters.IsNotNull}}"
                                                          Value="{Binding Install.Progress, FallbackValue=0}"
                                                          Minimum="0" Maximum="1"

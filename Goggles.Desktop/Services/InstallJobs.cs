@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Goggles.Core.Api;
 using Goggles.Core.Api.Auth;
 using Goggles.Core.Downloads;
+using Goggles.Core.Installs;
 using Goggles.Core.Manifests;
 using Goggles.Desktop.ViewModels;
 
@@ -27,7 +28,9 @@ public sealed class InstallJobs(DownloadEngine downloads)
 
     /// <summary>Starts installing, or returns the job already installing this product. Call it
     /// from the UI thread: progress is reported back to the thread that started the job.</summary>
-    public InstallJob Start(long productId, ResolvedBuild build, string installPath)
+    /// <param name="removeAfter">For an update: files the new build no longer has, deleted once it
+    /// is complete — never before, so a failed update leaves the old build runnable.</param>
+    public InstallJob Start(long productId, ResolvedBuild build, string installPath, IReadOnlyList<string>? removeAfter = null)
     {
         if (_running.TryGetValue(productId, out var existing))
         {
@@ -37,7 +40,7 @@ public sealed class InstallJobs(DownloadEngine downloads)
         var job = new InstallJob(productId);
         _running[productId] = job;
         Started?.Invoke(this, job);
-        _ = RunAsync(job, build, installPath);
+        _ = RunAsync(job, build, installPath, removeAfter ?? []);
         return job;
     }
 
@@ -50,7 +53,7 @@ public sealed class InstallJobs(DownloadEngine downloads)
         }
     }
 
-    private async Task RunAsync(InstallJob job, ResolvedBuild build, string installPath)
+    private async Task RunAsync(InstallJob job, ResolvedBuild build, string installPath, IReadOnlyList<string> removeAfter)
     {
         try
         {
@@ -61,7 +64,9 @@ public sealed class InstallJobs(DownloadEngine downloads)
                 new Progress<DownloadProgress>(job.OnProgress),
                 job.CancellationToken);
 
-            job.Succeed(report.ChunksDownloaded == 0
+            var removed = GameUpdater.RemoveFiles(installPath, removeAfter);
+
+            job.Succeed(report.ChunksDownloaded == 0 && removed == 0
                 ? "Already up to date"
                 : $"Installed {GameDetailViewModel.Bytes(report.BytesWritten)} in {report.Duration.TotalSeconds:N1}s");
         }
@@ -71,7 +76,8 @@ public sealed class InstallJobs(DownloadEngine downloads)
         }
         // Nothing awaits this task, so anything not caught here would be lost silently.
         catch (Exception exception) when (exception is HttpRequestException or InvalidDataException
-                                              or IOException or GogApiException or GogAuthException)
+                                              or IOException or GogApiException or GogAuthException
+                                              or InvalidOperationException or UnauthorizedAccessException)
         {
             job.Fail(progressText: null, error: exception.Message);
         }
