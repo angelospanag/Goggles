@@ -91,6 +91,8 @@ public sealed class ManifestResolver
             VersionName = build.VersionName,
             Platform = manifest.Platform ?? options.Os,
             InstallDirectory = manifest.InstallDirectory,
+            ClientId = manifest.ClientId,
+            ClientSecret = manifest.ClientSecret,
             Files = files,
             Dependencies = manifest.Dependencies,
         };

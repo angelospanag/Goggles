@@ -21,6 +21,7 @@ dotnet run --project Goggles.Cli -- chunk <productId> <compressedMd5>   # downlo
 dotnet run --project Goggles.Cli -- details <productId> [--extra <n> --out <dir>]   # gameDetails; fetch one goodie
 dotnet run --project Goggles.Cli -- galaxy-service --capture ./galaxy   # sign a game in and log what it asks Galaxy for
 dotnet run --project Goggles.Cli -- saves <productId> --os osx [--download]   # where saves live; what the cloud holds
+dotnet run --project Goggles.Cli -- saves <productId> --os osx --sync [--keep local|cloud]   # a real sync
 ```
 
 **CI** (`.github/workflows/ci.yml`) runs on every PR and push to `main`: build and test on Linux, macOS
@@ -58,6 +59,8 @@ Goggles.Core/     all logic; no UI dependency
   Api/Embed/        embed.gog.com — owned library, user data
   Api/ContentSystem/ builds, manifests, secure links, CDN
   Api/Catalog/      api.gog.com/v2/games — public store text, screenshots, system requirements
+  Api/RemoteConfig/ remote-config.gog.com — where each game keeps its saves, per platform
+  Api/CloudStorage/ cloudstorage.gog.com — cloud saves (OpenStack Swift)
   Library/          domain models + LibrarySyncService, LibraryCache (library.json),
                     LocalGameState (games.json: favourites, last played)
   Manifests/        ManifestResolver → ResolvedBuild (files, chunks, offsets)
@@ -67,6 +70,7 @@ Goggles.Core/     all logic; no UI dependency
   Installs/         GameUninstaller — guarded directory removal
   Diagnostics/      ResponseDumpHandler — credential-redacting response dumps
   Galaxy/           CommunicationService — stands in for Galaxy's local service (achievements)
+  Saves/            SaveSyncService — cloud saves: SaveLocationResolver, SaveSyncPlanner, SaveSyncRecord
 Goggles.Cli/      dev harness for exercising Core against live GOG
 Goggles.Core.Tests/
 ```
@@ -225,6 +229,9 @@ own Galaxy service — confirmed with a real unlock in The Coma 2 (see Achieveme
 Windows-only titles run on macOS/Linux through CrossOver or Wine — A.D. 2044 has been launched
 through a CrossOver 26.2 bottle end to end. The runner is picked per game in the detail panel; the
 CLI's `play` still launches natively only.
+
+Cloud saves sync in Core and from the CLI (`saves --sync`), confirmed live for Absolute Drift on macOS;
+the desktop app does not call it yet.
 
 Not built yet: install execution (dependencies/redistributables are listed but not
 run), cloud saves, creating bottles or managing Wine builds, Proton.
@@ -399,6 +406,23 @@ Shapes follow Heroic's gogdl (`saves.py`); `saves <productId> --os osx` checks t
 - Because the hash covers gzip output, which differs between compressors, it cannot be compared with
   a local file. Change detection has to remember what was last synced (the hash seen, the mtime
   sent) rather than hash local files against the cloud.
+
+**How Goggles syncs** (`Saves/`): `SaveSyncService` resolves the locations (`SaveLocationResolver`:
+macOS home, or a Windows user profile — natively or, later, inside a Wine prefix), lists the cloud,
+scans the folders, and lets `SaveSyncPlanner` compare both sides with `SaveSyncRecord`
+(`<app data>/Goggles/saves/{userId}/{clientId}.json`: per file, the cloud hash plus the local size
+and mtime after the last sync). Only one side changed → copy it; both → conflict. A file on both sides
+with no record (a first sync) is downloaded and compared, and identical contents are simply recorded,
+so a first sync against Galaxy's uploads does not ask about every file. Rules that keep a sync from
+losing a save:
+
+- **Nothing is deleted** on either side; a file missing on one side is copied back from the other.
+- A real conflict is left alone and reported unless the caller passes `KeepLocal`/`KeepCloud`.
+- A download over an existing file copies it to `saves/{userId}/backups/{clientId}/{time}/` first,
+  is written beside its target and renamed into place, with the uploader's recorded mtime.
+- Cloud names and location templates are GOG's input: `..` and empty segments are refused.
+- The cloud storage client has automatic decompression off (`GogSession.CreateClient(decompress:
+  false)`) and inflates objects itself; a `.DS_Store` is never uploaded.
 
 ### Extras and DLC on the detail page (captured, not documented)
 

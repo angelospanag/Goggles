@@ -14,6 +14,7 @@ using Goggles.Core.Installs;
 using Goggles.Core.Launching;
 using Goggles.Core.Library;
 using Goggles.Core.Manifests;
+using Goggles.Core.Saves;
 
 var arguments = args.ToList();
 var dumpDirectory = TakeOption(arguments, "--dump");
@@ -35,6 +36,8 @@ var captureDirectory = TakeOption(arguments, "--capture");
 var requestedExtra = int.TryParse(TakeOption(arguments, "--extra"), out var extraIndex) ? extraIndex : (int?)null;
 var downloadSaves = TakeFlag(arguments, "--download");
 var uploadSaves = TakeFlag(arguments, "--upload");
+var syncSaves = TakeFlag(arguments, "--sync");
+var keepSide = TakeOption(arguments, "--keep");
 var parallelChunks = int.TryParse(TakeOption(arguments, "--parallel"), out var parsed) ? parsed : 4;
 var command = arguments.FirstOrDefault();
 var argument = arguments.Skip(1).FirstOrDefault();
@@ -716,6 +719,11 @@ async Task<int> SavesAsync()
     Console.WriteLine($"Product {productId}, build {build.BuildId} ({operatingSystem}), client {clientId}");
     Console.WriteLine();
 
+    if (syncSaves)
+    {
+        return await SyncSavesAsync(clients, productId, manifest.RootElement, clientId, clientSecret);
+    }
+
     using var http = new HttpClient(
         dumpDirectory is null
             ? new HttpClientHandler()
@@ -925,6 +933,83 @@ async Task<int> SavesAsync()
     return 0;
 }
 
+/// <summary>What the desktop app will do around a play session, through Core's SaveSyncService.</summary>
+async Task<int> SyncSavesAsync(GogSession clients, long productId, JsonElement manifest, string clientId, string clientSecret)
+{
+    var installDirectory = manifest.TryGetProperty("installDirectory", out var directory) ? directory.GetString() : null;
+    var installPath = new GameLibrary(LibraryRoot()).InstallPathFor(productId, installDirectory);
+
+    SaveLocationResolver? locations = operatingSystem switch
+    {
+        "osx" when OperatingSystem.IsMacOS() => SaveLocationResolver.ForMac(installPath),
+        "linux" when OperatingSystem.IsLinux() => SaveLocationResolver.ForLinux(installPath),
+        "windows" when OperatingSystem.IsWindows() => SaveLocationResolver.ForWindows(
+            installPath, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
+        _ => null,
+    };
+
+    if (locations is null)
+    {
+        Console.Error.WriteLine($"Syncing {operatingSystem} saves on this machine needs a Wine prefix, which is not supported yet.");
+        return 2;
+    }
+
+    SaveConflictChoice? choice = keepSide switch
+    {
+        "local" => SaveConflictChoice.KeepLocal,
+        "cloud" => SaveConflictChoice.KeepCloud,
+        null => null,
+        _ => throw new ArgumentException("--keep takes local or cloud."),
+    };
+
+    var result = await clients.SaveSync.SyncAsync(new SaveSyncRequest
+    {
+        ClientId = clientId,
+        ClientSecret = clientSecret,
+        Os = operatingSystem,
+        Locations = locations,
+        Conflicts = choice,
+    });
+
+    if (!result.Enabled)
+    {
+        Console.WriteLine($"GOG keeps no cloud saves for this game on {operatingSystem}.");
+        return 0;
+    }
+
+    foreach (var name in result.Uploaded)
+    {
+        Console.WriteLine($"  uploaded   {name}");
+    }
+
+    foreach (var name in result.Downloaded)
+    {
+        Console.WriteLine($"  downloaded {name}");
+    }
+
+    foreach (var name in result.Conflicts)
+    {
+        Console.WriteLine($"  conflict   {name} (changed on both sides; sync again with --keep local|cloud)");
+    }
+
+    foreach (var template in result.UnresolvedLocations)
+    {
+        Console.WriteLine($"  skipped    {template} (no folder for it on this machine)");
+    }
+
+    if (result.BackupDirectory is { } backups)
+    {
+        Console.WriteLine($"  replaced local files were copied to {backups}");
+    }
+
+    if (result.Uploaded.Count + result.Downloaded.Count + result.Conflicts.Count == 0)
+    {
+        Console.WriteLine("  in sync");
+    }
+
+    return result.Conflicts.Count > 0 ? 1 : 0;
+}
+
 /// <summary>The macOS templates seen so far; Windows ones need a Wine prefix to mean anything here.</summary>
 static string? ResolveSaveLocation(string template)
 {
@@ -1063,7 +1148,8 @@ void PrintUsage()
                               against a real account)
           saves <id>         Where GOG says a game keeps its saves, and what its cloud storage holds;
                              --download also fetches each file into --out; --upload first sends
-                             the local saves (macOS locations only) — that writes to the account
+                             the local saves (macOS locations only) — that writes to the account;
+                             --sync runs a real sync (--keep local|cloud settles conflicts)
           galaxy-service     Stand in for Galaxy's local Communication Service, logging every message a
                              game sends it; answers sign-in, achievements and stats, so
                              unlocks reach GOG

@@ -24,4 +24,10 @@ public static class GogHosts
     /// <summary>Achievements and play sessions. Undocumented — reconstructed from community
     /// GOG-client reimplementations (gogapidocs, Heroic Games Launcher).</summary>
     public static readonly Uri Gameplay = new("https://gameplay.gog.com/");
+
+    /// <summary>Per-client settings, among them where a game keeps its saves. Public.</summary>
+    public static readonly Uri RemoteConfig = new("https://remote-config.gog.com/");
+
+    /// <summary>Cloud saves: OpenStack Swift, addressed by user and game client id.</summary>
+    public static readonly Uri CloudStorage = new("https://cloudstorage.gog.com/");
 }
