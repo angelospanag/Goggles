@@ -33,6 +33,9 @@ public partial class LibraryViewModel : ViewModelBase
     private readonly BoxArtIndex _boxArt;
     private readonly GalaxyServiceHost _galaxy;
 
+    /// <summary>Set while <see cref="ApplyFilter"/> refills the grid; see <see cref="OnSelectedGameChanged"/>.</summary>
+    private bool _isRebuildingGrid;
+
     /// <summary>False until the first sync, which is the one allowed to start from the cache.</summary>
     private bool _hasRefreshed;
 
@@ -275,6 +278,13 @@ public partial class LibraryViewModel : ViewModelBase
 
     partial void OnSelectedGameChanged(GameTileViewModel? value)
     {
+        // Rebuilding the grid empties the ListBox, which drops its selection and writes null back
+        // here. That is not the user leaving the game page.
+        if (_isRebuildingGrid)
+        {
+            return;
+        }
+
         if (value is null)
         {
             Detail = null;
@@ -288,7 +298,14 @@ public partial class LibraryViewModel : ViewModelBase
             value, _manifests, _downloads, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences,
             _catalog, _gameState, _galaxy);
 
-        detail.BackRequested += (_, _) => SelectedGame = null;
+        // Closed directly rather than through the selection, which may already be empty — the game
+        // can drop out of the grid while its page is open (installing it under "Not installed").
+        detail.BackRequested += (_, _) =>
+        {
+            Detail?.StopSlideshow();
+            Detail = null;
+            SelectedGame = null;
+        };
 
         detail.FavoriteChanged += (_, _) =>
         {
@@ -365,10 +382,22 @@ public partial class LibraryViewModel : ViewModelBase
             _ => matches.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
         };
 
-        Games.Clear();
-        foreach (var game in matches)
+        var selected = SelectedGame;
+        _isRebuildingGrid = true;
+        try
         {
-            Games.Add(game);
+            Games.Clear();
+            foreach (var game in matches)
+            {
+                Games.Add(game);
+            }
+
+            // The open game keeps its highlight if it is still listed. Its page stays open either way.
+            SelectedGame = selected is not null && Games.Contains(selected) ? selected : null;
+        }
+        finally
+        {
+            _isRebuildingGrid = false;
         }
 
         OnPropertyChanged(nameof(IsEmpty));
