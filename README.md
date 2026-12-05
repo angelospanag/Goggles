@@ -1,6 +1,17 @@
-# Goggles
+<p align="center">
+  <img src="Goggles.Desktop/Assets/goggles.svg" alt="Goggles logo" width="128" height="128">
+</p>
 
-[![CI](https://github.com/angelospanag/Goggles/actions/workflows/ci.yml/badge.svg)](https://github.com/angelospanag/Goggles/actions/workflows/ci.yml)
+<h1 align="center">Goggles</h1>
+
+<p align="center">
+  <a href="https://github.com/angelospanag/Goggles/actions/workflows/ci.yml"><img src="https://github.com/angelospanag/Goggles/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/angelospanag/Goggles" alt="License: MIT"></a>
+  <a href="https://dotnet.microsoft.com"><img src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&amp;logoColor=white" alt=".NET 11"></a>
+  <a href="https://avaloniaui.net"><img src="https://img.shields.io/badge/UI-Avalonia-8B44AC?logo=avaloniaui&amp;logoColor=white" alt="Avalonia UI"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey" alt="Platforms: macOS, Linux, Windows">
+  <a href="https://github.com/angelospanag/Goggles/commits/main"><img src="https://img.shields.io/github/last-commit/angelospanag/Goggles" alt="Last commit"></a>
+</p>
 
 A fast, native, cross-platform client for [GOG.com](https://www.gog.com) — written in C# with
 Avalonia UI, and built from scratch down to the download and manifest engine.
