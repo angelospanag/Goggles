@@ -10,6 +10,13 @@ public partial class GameTileViewModel : ViewModelBase
 {
     private readonly OwnedGame _game;
     private readonly CoverImageCache _covers;
+    private readonly BoxArtIndex? _boxArt;
+
+    /// <summary>
+    /// Box art is 342×482; tiles are about 180 pt wide. Decoding at 256 keeps a 255-game library to
+    /// about 90 MB of cover pixels — the grid does not virtualise, so every cover stays in memory.
+    /// </summary>
+    private const int BoxArtDecodeWidth = 256;
 
     [ObservableProperty]
     public partial Bitmap? Cover { get; set; }
@@ -35,10 +42,11 @@ public partial class GameTileViewModel : ViewModelBase
     [ObservableProperty]
     public partial int PlaytimeMinutes { get; set; }
 
-    public GameTileViewModel(OwnedGame game, CoverImageCache covers)
+    public GameTileViewModel(OwnedGame game, CoverImageCache covers, BoxArtIndex? boxArt = null)
     {
         _game = game;
         _covers = covers;
+        _boxArt = boxArt;
     }
 
     public long Id => _game.Id;
@@ -107,10 +115,35 @@ public partial class GameTileViewModel : ViewModelBase
     /// <summary>True while the cover has not arrived, so the view can show a placeholder.</summary>
     public bool HasNoCover => Cover is null;
 
+    /// <summary>
+    /// The portrait box art, falling back to GOG's wide tile art. Once a game's box art is known
+    /// (from a previous launch) it is loaded straight away; otherwise the tile art shows while the
+    /// catalogue is asked, so the grid is never empty while hundreds of lookups run.
+    /// </summary>
     public async Task LoadCoverAsync(CancellationToken cancellationToken = default)
     {
-        // Started from the UI thread, so the continuation lands back on it and the binding is safe.
-        Cover = await _covers.LoadAsync(_game.ImageBaseUrl, cancellationToken);
+        // Started from the UI thread, so each continuation lands back on it and the binding is safe.
+        if (_boxArt is null)
+        {
+            Cover = await _covers.LoadAsync(_game.ImageBaseUrl, cancellationToken);
+            return;
+        }
+
+        if (!_boxArt.TryGetKnown(Id, out var boxArt))
+        {
+            Cover = await _covers.LoadAsync(_game.ImageBaseUrl, cancellationToken);
+            boxArt = await _boxArt.GetAsync(Id, cancellationToken);
+        }
+
+        if (boxArt is not null &&
+            await _covers.LoadRawAsync(boxArt, cancellationToken, BoxArtDecodeWidth) is { } portrait)
+        {
+            Cover = portrait;
+        }
+        else if (Cover is null)
+        {
+            Cover = await _covers.LoadAsync(_game.ImageBaseUrl, cancellationToken);
+        }
     }
 
     /// <summary>

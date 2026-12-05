@@ -70,6 +70,7 @@ public partial class MainViewModel : ViewModelBase
             _session.Downloads,
             _session.Catalog,
             _session.GameState,
+            _session.BoxArt,
             DefaultInstallRoot);
 
         library.SignOutRequested += async (_, _) => await SignOutAsync();

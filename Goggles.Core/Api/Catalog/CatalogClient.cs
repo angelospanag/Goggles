@@ -83,6 +83,7 @@ public sealed class CatalogClient
             Features = Names(embedded.Features?.Select(feature => feature.Name)),
             ReleasedAt = ParseDate(embedded.Product?.GlobalReleaseDate),
             BackgroundImage = HttpsUri(raw.Links?.GalaxyBackgroundImage?.Href) ?? HttpsUri(raw.Links?.BackgroundImage?.Href),
+            BoxArtImage = HttpsUri(raw.Links?.BoxArtImage?.Href),
             Screenshots = (embedded.Screenshots ?? [])
                 .Select(screenshot => screenshot.Links?.Self?.Href)
                 .Where(IsHttpsTemplate)
@@ -145,6 +146,8 @@ public sealed class CatalogClient
         public RawHref? GalaxyBackgroundImage { get; init; }
 
         public RawHref? BackgroundImage { get; init; }
+
+        public RawHref? BoxArtImage { get; init; }
     }
 
     private sealed record RawEmbedded

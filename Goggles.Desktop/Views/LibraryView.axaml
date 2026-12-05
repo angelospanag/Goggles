@@ -200,8 +200,8 @@
                          Margin="12">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <!-- 196 px of tile plus its 6 px margin each side; tiles stretch to fill the row. -->
-                            <controls:TileWrapPanel MinItemWidth="208" />
+                            <!-- 168 px of cover plus its 6 px margin each side; tiles stretch to fill the row. -->
+                            <controls:TileWrapPanel MinItemWidth="180" />
                         </ItemsPanelTemplate>
                     </ListBox.ItemsPanel>
 
@@ -218,25 +218,28 @@
                             <Border Classes="tile" Margin="6" ToolTip.Tip="{Binding Title}">
                                 <StackPanel Spacing="6">
 
-                                    <!-- GOG's tile art is 196x110; keep that shape at any tile width. -->
-                                    <controls:AspectRatioDecorator Ratio="0.5612">
-                                        <Panel>
-                                            <Border Background="#28808080"
-                                                    CornerRadius="4"
-                                                    IsVisible="{Binding HasNoCover}" />
-                                            <Image Source="{Binding Cover}"
-                                                   Stretch="UniformToFill" />
+                                    <!-- Portrait box art is 342x482; keep that shape at any tile width. The
+                                         wide tile art that stands in until it arrives is cropped to fit. -->
+                                    <controls:AspectRatioDecorator Ratio="1.4094">
+                                        <Border CornerRadius="8" ClipToBounds="True">
+                                            <Panel>
+                                                <Border Background="#28808080"
+                                                        IsVisible="{Binding HasNoCover}" />
+                                                <Image Source="{Binding Cover}"
+                                                       Stretch="UniformToFill"
+                                                       RenderOptions.BitmapInterpolationMode="HighQuality" />
 
-                                            <Border IsVisible="{Binding IsInstalled}"
-                                                    Background="#CC1F7A3D"
-                                                    CornerRadius="3"
-                                                    Padding="6,2"
-                                                    Margin="6"
-                                                    HorizontalAlignment="Left"
-                                                    VerticalAlignment="Top">
-                                                <TextBlock Text="Installed" FontSize="10" Foreground="White" />
-                                            </Border>
-                                        </Panel>
+                                                <Border IsVisible="{Binding IsInstalled}"
+                                                        Background="#CC1F7A3D"
+                                                        CornerRadius="3"
+                                                        Padding="6,2"
+                                                        Margin="6"
+                                                        HorizontalAlignment="Left"
+                                                        VerticalAlignment="Top">
+                                                    <TextBlock Text="Installed" FontSize="10" Foreground="White" />
+                                                </Border>
+                                            </Panel>
+                                        </Border>
                                     </controls:AspectRatioDecorator>
 
                                     <TextBlock Text="{Binding Title}"
