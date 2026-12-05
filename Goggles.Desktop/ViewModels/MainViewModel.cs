@@ -71,6 +71,7 @@ public partial class MainViewModel : ViewModelBase
             _session.Tokens,
             _session.Manifests,
             _session.Downloads,
+            _session.SaveSync,
             _session.Catalog,
             _session.GameState,
             _session.BoxArt,

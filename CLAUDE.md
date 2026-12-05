@@ -20,6 +20,8 @@ dotnet run --project Goggles.Cli -- securelink <productId>
 dotnet run --project Goggles.Cli -- chunk <productId> <compressedMd5>   # download + verify one chunk
 dotnet run --project Goggles.Cli -- details <productId> [--extra <n> --out <dir>]   # gameDetails; fetch one goodie
 dotnet run --project Goggles.Cli -- galaxy-service --capture ./galaxy   # sign a game in and log what it asks Galaxy for
+dotnet run --project Goggles.Cli -- saves <productId> --os osx [--download]   # where saves live; what the cloud holds
+dotnet run --project Goggles.Cli -- saves <productId> --os osx --sync [--keep local|cloud]   # a real sync
 ```
 
 **CI** (`.github/workflows/ci.yml`) runs on every PR and push to `main`: build and test on Linux, macOS
@@ -57,6 +59,8 @@ Goggles.Core/     all logic; no UI dependency
   Api/Embed/        embed.gog.com — owned library, user data
   Api/ContentSystem/ builds, manifests, secure links, CDN
   Api/Catalog/      api.gog.com/v2/games — public store text, screenshots, system requirements
+  Api/RemoteConfig/ remote-config.gog.com — where each game keeps its saves, per platform
+  Api/CloudStorage/ cloudstorage.gog.com — cloud saves (OpenStack Swift)
   Library/          domain models + LibrarySyncService, LibraryCache (library.json),
                     LocalGameState (games.json: favourites, last played)
   Manifests/        ManifestResolver → ResolvedBuild (files, chunks, offsets)
@@ -66,6 +70,7 @@ Goggles.Core/     all logic; no UI dependency
   Installs/         GameUninstaller — guarded directory removal
   Diagnostics/      ResponseDumpHandler — credential-redacting response dumps
   Galaxy/           CommunicationService — stands in for Galaxy's local service (achievements)
+  Saves/            SaveSyncService — cloud saves: SaveLocationResolver, SaveSyncPlanner, SaveSyncRecord
 Goggles.Cli/      dev harness for exercising Core against live GOG
 Goggles.Core.Tests/
 ```
@@ -225,8 +230,13 @@ Windows-only titles run on macOS/Linux through CrossOver or Wine — A.D. 2044 h
 through a CrossOver 26.2 bottle end to end. The runner is picked per game in the detail panel; the
 CLI's `play` still launches natively only.
 
+Cloud saves sync for native builds: before Play and after the game quits, from the desktop app, and
+with `saves --sync` from the CLI — confirmed live for Absolute Drift on macOS. Windows builds under
+CrossOver/Wine do not sync yet (their saves live in the bottle, which is not mapped).
+
 Not built yet: install execution (dependencies/redistributables are listed but not
-run), cloud saves, creating bottles or managing Wine builds, Proton.
+run), cloud saves and achievements for Windows builds under CrossOver/Wine, creating bottles or
+managing Wine builds, Proton.
 
 ### Launching (captured, not documented)
 
@@ -369,6 +379,62 @@ redacted, to `<app data>/Goggles/logs/galaxy.log`, replaced each run.
 Next: verify a real unlock, then CrossOver (some SDKs under Wine also want a registered Windows
 service, which Comet fakes).
 
+### Cloud saves (captured, not documented)
+
+Shapes follow Heroic's gogdl (`saves.py`); `saves <productId> --os osx` checks them. Confirmed
+2026-12-05 against The Coma 2 and Absolute Drift:
+
+- **Where:** `GET remote-config.gog.com/components/galaxy_client/clients/{clientId}?component_version=2.0.45`,
+  public, no token. `content` has a key per platform (`MacOS`, `Windows`), each with
+  `cloudStorage.{enabled, locations[{name, location}]}`, beside a platform-less
+  `content.cloudStorage.{quota}` (209715200, 200 MiB). Locations are templates:
+  `<?APPLICATION_SUPPORT?>/unity.Funselektor Labs Inc..Absolute Drift/GOG_cloud` on macOS,
+  `<?APPLICATION_DATA_LOCAL_LOW?>/…` on Windows. `name` (`saves`) prefixes the file names in storage.
+- **Per platform, not per game.** The Coma 2 enables cloud saves on Windows and disables them on its
+  macOS build (`enabled: false, locations: []`).
+- **Storage:** `GET cloudstorage.gog.com/v1/{userId}/{clientId}` with `Accept: application/json`,
+  signed with a token issued to the *game's* client (`AuthService.GetTokenForClientAsync`), and `userId`
+  the `user_id` that token carries. Answers `200 []` for a game with nothing stored.
+- **It is OpenStack Swift** (`X-Openstack-Request-Id`, `X-Trans-Id`), with Swift's semantics.
+  Round trip confirmed with Absolute Drift's `SaveGame.dat`:
+  - `PUT …/{clientId}/{locationName}/{relative path}`, body gzipped, `Content-Encoding: gzip`,
+    `Etag` = MD5 of the **gzipped** bytes, `X-Object-Meta-LocalLastModified` = the file's mtime in
+    UTC ISO 8601 (`2026-12-05T09:35:18.007507+00:00`). Answers `201 Created` with an empty body.
+  - The listing then holds `{bytes, last_modified, hash, name, content_type}`: `bytes` and `hash` are
+    of the gzipped object, and **`last_modified` is the upload time, not the file's** — the local
+    mtime comes back only as the `X-Object-Meta-Locallastmodified` header on a `GET` (or `HEAD`).
+  - `GET …/{name}` serves the stored gzip as is, with `Content-Encoding: gzip`; an `HttpClient` with
+    automatic decompression would inflate it silently. Inflated, it matched the original byte for byte.
+- Because the hash covers gzip output, which differs between compressors, it cannot be compared with
+  a local file. Change detection has to remember what was last synced (the hash seen, the mtime
+  sent) rather than hash local files against the cloud.
+
+**How Goggles syncs** (`Saves/`): `SaveSyncService` resolves the locations (`SaveLocationResolver`:
+macOS home, or a Windows user profile — natively or, later, inside a Wine prefix), lists the cloud,
+scans the folders, and lets `SaveSyncPlanner` compare both sides with `SaveSyncRecord`
+(`<app data>/Goggles/saves/{userId}/{clientId}.json`: per file, the cloud hash plus the local size
+and mtime after the last sync). Only one side changed → copy it; both → conflict. A file on both sides
+with no record (a first sync) is downloaded and compared, and identical contents are simply recorded,
+so a first sync against Galaxy's uploads does not ask about every file. Rules that keep a sync from
+losing a save:
+
+- **Nothing is deleted** on either side; a file missing on one side is copied back from the other.
+- A real conflict is left alone and reported unless the caller passes `KeepLocal`/`KeepCloud`.
+- A download over an existing file copies it to `saves/{userId}/backups/{clientId}/{time}/` first,
+  is written beside its target and renamed into place, with the uploader's recorded mtime.
+- Cloud names and location templates are GOG's input: `..` and empty segments are refused.
+- **In the desktop app** (`Services/CloudSaves`, owned by the library screen like installs): Play
+  syncs first and holds the game back on a conflict until "Keep this computer's" or "Keep the
+  cloud's" is chosen; a sync that fails (offline) does not stop the game. The game's process is then
+  watched and its saves synced when it exits — which is why `GameLauncher` starts a bundle with
+  `open -W`, so `open` lasts as long as the app. Syncs for one game never overlap.
+- The game page's ⋮ menu has **Open save folder** (a submenu when there are several locations), and
+  the ☁ line an "Open folder" link. The folders come from the same remote-config locations
+  (`SaveSyncService.GetSaveFoldersAsync`, no token), so a game whose platform has cloud saves turned
+  off — The Coma 2 on macOS — has none to offer.
+- The cloud storage client has automatic decompression off (`GogSession.CreateClient(decompress:
+  false)`) and inflates objects itself; a `.DS_Store` is never uploaded.
+
 ### Extras and DLC on the detail page (captured, not documented)
 
 `account/gameDetails/{id}.json` — already fetched for the hero image — also carries the goodies and
@@ -490,6 +556,7 @@ on Windows (`Environment.SpecialFolder.ApplicationData`), beside `library.json` 
 storage slots in behind `ITokenStore` later.
 
 Roughly in order: library cache (done, as JSON) → manifest resolution (spike first) → download engine → delta
-patching (deferred; v1 can do full downloads only) → install → launch + cloud saves. Windows titles
+patching (deferred; v1 can do full downloads only) → install → launch + cloud saves (done for native
+builds; next, mapping Windows save locations into a Wine prefix or CrossOver bottle). Windows titles
 run through user-installed CrossOver or Wine; managing runners themselves (bottles, Wine builds,
 Proton) is not planned for v1.

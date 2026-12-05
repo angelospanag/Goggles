@@ -1,12 +1,15 @@
 using System.Net;
 using Goggles.Core.Api.Auth;
 using Goggles.Core.Api.Catalog;
+using Goggles.Core.Api.CloudStorage;
 using Goggles.Core.Api.ContentSystem;
 using Goggles.Core.Api.Embed;
 using Goggles.Core.Api.Gameplay;
+using Goggles.Core.Api.RemoteConfig;
 using Goggles.Core.Downloads;
 using Goggles.Core.Library;
 using Goggles.Core.Manifests;
+using Goggles.Core.Saves;
 
 namespace Goggles.Core;
 
@@ -28,6 +31,8 @@ public sealed class GogSession : IDisposable
     private readonly HttpClient _contentSystemClient;
     private readonly HttpClient _cdnClient;
     private readonly HttpClient _catalogClient;
+    private readonly HttpClient _remoteConfigClient;
+    private readonly HttpClient _cloudStorageClient;
 
     private GogSession(
         ITokenStore store,
@@ -65,6 +70,15 @@ public sealed class GogSession : IDisposable
         _catalogClient = CreateClient(decorateTransport);
         Catalog = new CatalogClient(_catalogClient);
         BoxArt = new BoxArtIndex(Catalog);
+
+        // Public, like the catalogue.
+        _remoteConfigClient = CreateClient(decorateTransport);
+
+        // Signed with each game's own token, and left compressed: cloud saves are stored gzipped and
+        // CloudStorageClient inflates them itself.
+        _cloudStorageClient = CreateClient(decorateTransport, decompress: false);
+        SaveSync = new SaveSyncService(
+            Auth, new RemoteConfigClient(_remoteConfigClient), new CloudStorageClient(_cloudStorageClient));
 
         Manifests = new ManifestResolver(Builds, Cdn);
         Downloads = new DownloadEngine(_cdnClient, new SecureLinkProvider(SecureLinks), downloadOptions);
@@ -104,6 +118,9 @@ public sealed class GogSession : IDisposable
 
     public ManifestResolver Manifests { get; }
 
+    /// <summary>Cloud saves, synced around a play session.</summary>
+    public SaveSyncService SaveSync { get; }
+
     public DownloadEngine Downloads { get; }
 
     /// <param name="store">Where credentials live. Defaults to <see cref="FileTokenStore"/>.</param>
@@ -126,17 +143,20 @@ public sealed class GogSession : IDisposable
         _contentSystemClient.Dispose();
         _cdnClient.Dispose();
         _catalogClient.Dispose();
+        _remoteConfigClient.Dispose();
+        _cloudStorageClient.Dispose();
         Stats.Dispose();
         BoxArt.Dispose();
     }
 
     private static HttpClient CreateClient(
         Func<HttpMessageHandler, HttpMessageHandler>? decorateTransport,
-        DelegatingHandler? outer = null)
+        DelegatingHandler? outer = null,
+        bool decompress = true)
     {
         HttpMessageHandler transport = new SocketsHttpHandler
         {
-            AutomaticDecompression = DecompressionMethods.All,
+            AutomaticDecompression = decompress ? DecompressionMethods.All : DecompressionMethods.None,
         };
 
         if (decorateTransport is not null)

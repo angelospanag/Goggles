@@ -10,6 +10,7 @@ using Goggles.Core.Installs;
 using Goggles.Core.Launching;
 using Goggles.Core.Library;
 using Goggles.Core.Manifests;
+using Goggles.Core.Saves;
 using Goggles.Desktop.Services;
 
 namespace Goggles.Desktop.ViewModels;
@@ -25,6 +26,7 @@ public partial class LibraryViewModel : ViewModelBase
     private readonly ITokenStore _tokens;
     private readonly ManifestResolver _manifests;
     private readonly InstallJobs _installs;
+    private readonly CloudSaves _cloudSaves;
     private readonly string _installRoot;
     private readonly List<GameTileViewModel> _allGames = [];
     private readonly RunnerPreferences _runnerPreferences = new();
@@ -91,6 +93,7 @@ public partial class LibraryViewModel : ViewModelBase
         ITokenStore tokens,
         ManifestResolver manifests,
         DownloadEngine downloads,
+        SaveSyncService saveSync,
         CatalogClient catalog,
         LocalGameState gameState,
         BoxArtIndex boxArt,
@@ -109,6 +112,7 @@ public partial class LibraryViewModel : ViewModelBase
         _tokens = tokens;
         _manifests = manifests;
         _installs = new InstallJobs(downloads);
+        _cloudSaves = new CloudSaves(saveSync);
 
         // The game's page may be closed by now, so the library restates what is installed itself.
         _installs.Started += (_, job) => FindGame(job.ProductId)?.Install = job;
@@ -310,7 +314,7 @@ public partial class LibraryViewModel : ViewModelBase
         Detail?.StopSlideshow();
         Detail?.Detach();
         var detail = new GameDetailViewModel(
-            value, _manifests, _installs, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences,
+            value, _manifests, _installs, _cloudSaves, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences,
             _catalog, _gameState, _galaxy);
 
         // Closed directly rather than through the selection, which may already be empty — the game

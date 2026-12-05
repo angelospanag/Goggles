@@ -145,8 +145,10 @@ public sealed class GameLauncher
         if (target.Bundle is { Length: > 0 } bundle && OperatingSystem.IsMacOS() && logPath is null)
         {
             // Deliberately without -n: if the game is already running, bring it to the front rather
-            // than starting a second copy of it.
+            // than starting a second copy of it. -W keeps `open` running until the app quits, so the
+            // returned process says when the game has exited — what cloud saves sync after.
             var open = new ProcessStartInfo("open");
+            open.ArgumentList.Add("-W");
             open.ArgumentList.Add(bundle);
 
             return StartDetached(open, logPath: null);

@@ -16,6 +16,11 @@ public sealed record ResolvedBuild
     /// <summary>Folder the game expects its files in; on macOS this is the application bundle.</summary>
     public string? InstallDirectory { get; init; }
 
+    /// <summary>The game's own Galaxy client, for achievements and cloud saves; differs from the product id.</summary>
+    public string? ClientId { get; init; }
+
+    public string? ClientSecret { get; init; }
+
     public IReadOnlyList<ResolvedFile> Files { get; init; } = [];
 
     public IReadOnlyList<string> Dependencies { get; init; } = [];

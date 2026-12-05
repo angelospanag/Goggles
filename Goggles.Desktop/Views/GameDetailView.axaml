@@ -242,6 +242,21 @@
                                             <MenuItem Header="Show in file manager"
                                                       Command="{Binding RevealInstallCommand}"
                                                       IsVisible="{Binding IsInstalled}" />
+                                            <MenuItem Header="Open save folder"
+                                                      Command="{Binding OpenFirstSaveFolderCommand}"
+                                                      ToolTip.Tip="{Binding SaveFolders[0].Directory, FallbackValue={x:Null}}"
+                                                      IsVisible="{Binding HasOneSaveFolder}" />
+                                            <MenuItem Header="Save folders"
+                                                      ItemsSource="{Binding SaveFolders}"
+                                                      IsVisible="{Binding HasManySaveFolders}">
+                                                <MenuItem.Styles>
+                                                    <Style Selector="MenuItem > MenuItem" x:DataType="vm:SaveFolderItem">
+                                                        <Setter Property="Header" Value="{Binding Name}" />
+                                                        <Setter Property="Command" Value="{Binding OpenCommand}" />
+                                                        <Setter Property="ToolTip.Tip" Value="{Binding Directory}" />
+                                                    </Style>
+                                                </MenuItem.Styles>
+                                            </MenuItem>
                                             <MenuItem Header="Open last log"
                                                       Command="{Binding OpenLogCommand}"
                                                       IsVisible="{Binding HasLog}" />
@@ -322,6 +337,39 @@
                                        Foreground="#F08080"
                                        TextWrapping="Wrap"
                                        IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                            <!-- Cloud saves sync around Play. A conflict holds the game back until a side is chosen. -->
+                            <StackPanel Spacing="8" IsVisible="{Binding CanSyncSaves}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="☁" Opacity="0.7" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Saves.Status, TargetNullValue='Saves sync with GOG when you play'}"
+                                               FontSize="12"
+                                               Opacity="0.8"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center" />
+                                    <Button Classes="link"
+                                            Content="Sync now"
+                                            Command="{Binding SyncSavesCommand}"
+                                            IsVisible="{Binding !Saves.IsSyncing}"
+                                            VerticalAlignment="Center" />
+                                    <Button Classes="link"
+                                            Content="Open folder"
+                                            ToolTip.Tip="{Binding SaveFolders[0].Directory, FallbackValue={x:Null}}"
+                                            Command="{Binding OpenFirstSaveFolderCommand}"
+                                            IsVisible="{Binding HasOneSaveFolder}"
+                                            VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Saves.HasConflict}">
+                                    <Button Content="Keep this computer's"
+                                            ToolTip.Tip="Upload the saves on this computer, replacing the cloud's"
+                                            Command="{Binding KeepLocalSavesCommand}"
+                                            IsEnabled="{Binding !Saves.IsSyncing}" />
+                                    <Button Content="Keep the cloud's"
+                                            ToolTip.Tip="Download the cloud's saves; this computer's are backed up first"
+                                            Command="{Binding KeepCloudSavesCommand}"
+                                            IsEnabled="{Binding !Saves.IsSyncing}" />
+                                </StackPanel>
+                            </StackPanel>
                         </StackPanel>
 
                         <!-- Screenshot carousel: one large, the rest as thumbnails underneath. -->
