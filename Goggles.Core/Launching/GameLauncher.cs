@@ -183,20 +183,7 @@ public sealed class GameLauncher
         startInfo.RedirectStandardError = true;
 
         var log = logPath is null ? null : LaunchLog.Create(logPath, startInfo);
-        var process = new Process { StartInfo = startInfo, EnableRaisingEvents = log is not null };
-
-        // Subscribed before Start: a process that fails at once can exit before the next line runs,
-        // and an Exited raised with nobody listening would leave the log open and unfinished.
-        if (log is not null)
-        {
-            process.Exited += (_, _) =>
-            {
-                // The parameterless wait also waits for both streams to finish draining, so the last
-                // lines are in the file before it is closed.
-                process.WaitForExit();
-                log.Close($"exited with code {process.ExitCode}");
-            };
-        }
+        var process = new Process { StartInfo = startInfo };
 
         try
         {
@@ -229,7 +216,32 @@ public sealed class GameLauncher
         process.BeginErrorReadLine();
         process.StandardInput.Close();
 
+        if (log is not null)
+        {
+            _ = CloseWhenFinishedAsync(process, log);
+        }
+
         return process;
+    }
+
+    /// <summary>
+    /// Closes the log once the process has exited and both streams have drained. Deliberately not
+    /// the Exited event: a process that exits at once can raise it before the readers have even
+    /// started, and the log would be closed ahead of the output (seen on CI's Linux runner). Awaited
+    /// only after both readers are running, this wait includes them.
+    /// </summary>
+    private static async Task CloseWhenFinishedAsync(Process process, LaunchLog log)
+    {
+        try
+        {
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            log.Close($"exited with code {process.ExitCode}");
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException)
+        {
+            // The caller disposed the Process first; the exit code is gone with it.
+            log.Close("finished");
+        }
     }
 
     /// <summary>
