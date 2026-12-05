@@ -24,7 +24,7 @@ public partial class LibraryViewModel : ViewModelBase
     private readonly GameStatsCache _stats;
     private readonly ITokenStore _tokens;
     private readonly ManifestResolver _manifests;
-    private readonly DownloadEngine _downloads;
+    private readonly InstallJobs _installs;
     private readonly string _installRoot;
     private readonly List<GameTileViewModel> _allGames = [];
     private readonly RunnerPreferences _runnerPreferences = new();
@@ -108,7 +108,15 @@ public partial class LibraryViewModel : ViewModelBase
         _stats = stats;
         _tokens = tokens;
         _manifests = manifests;
-        _downloads = downloads;
+        _installs = new InstallJobs(downloads);
+
+        // The game's page may be closed by now, so the library restates what is installed itself.
+        _installs.Started += (_, job) => FindGame(job.ProductId)?.Install = job;
+        _installs.Finished += (_, _) =>
+        {
+            RefreshInstalledState();
+            ApplyFilter();
+        };
         _installRoot = installRoot;
     }
 
@@ -235,6 +243,8 @@ public partial class LibraryViewModel : ViewModelBase
     /// Works out which games are on disk. One directory listing of the library root — no manifests,
     /// no network — because the marker file GOG ships inside each install carries the product id.
     /// </summary>
+    private GameTileViewModel? FindGame(long productId) => _allGames.Find(game => game.Id == productId);
+
     private void RefreshInstalledState()
     {
         var installed = new GameLibrary(_installRoot)
@@ -244,7 +254,10 @@ public partial class LibraryViewModel : ViewModelBase
 
         foreach (var game in _allGames)
         {
-            game.IsInstalled = installed.Contains(game.Id);
+            // GOG's marker file arrives early in a download, so a game still downloading is not
+            // installed yet. Tiles are rebuilt by a sync, so the running job is handed over here too.
+            game.Install = _installs.Find(game.Id);
+            game.IsInstalled = game.Install is null && installed.Contains(game.Id);
         }
 
         InstalledCount = _allGames.Count(game => game.IsInstalled);
@@ -287,6 +300,7 @@ public partial class LibraryViewModel : ViewModelBase
 
         if (value is null)
         {
+            Detail?.Detach();
             Detail = null;
             return;
         }
@@ -294,8 +308,9 @@ public partial class LibraryViewModel : ViewModelBase
         // Everything in the library is owned, which is exactly what depot filtering needs.
         var owned = _allGames.Select(game => game.Id).ToHashSet();
         Detail?.StopSlideshow();
+        Detail?.Detach();
         var detail = new GameDetailViewModel(
-            value, _manifests, _downloads, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences,
+            value, _manifests, _installs, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences,
             _catalog, _gameState, _galaxy);
 
         // Closed directly rather than through the selection, which may already be empty — the game
@@ -303,6 +318,7 @@ public partial class LibraryViewModel : ViewModelBase
         detail.BackRequested += (_, _) =>
         {
             Detail?.StopSlideshow();
+            Detail?.Detach();
             Detail = null;
             SelectedGame = null;
         };
@@ -343,14 +359,15 @@ public partial class LibraryViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Cancels the library-wide cover and stats loading. Called by the shell when this page is
-    /// being left for sign-in, so hundreds of queued requests do not keep running against a
-    /// session that is gone.
+    /// Cancels the library-wide cover and stats loading, and any install. Called by the shell when
+    /// this page is being left for sign-in, so hundreds of queued requests do not keep running
+    /// against a session that is gone. An interrupted install resumes when it is started again.
     /// </summary>
     public void StopBackgroundWork()
     {
         _coverLoading?.Cancel();
         _statsLoading?.Cancel();
+        _installs.CancelAll();
     }
 
     private void ApplyFilter()

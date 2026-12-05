@@ -26,9 +26,6 @@ namespace Goggles.Desktop.ViewModels;
 /// itself, achievements, system requirements and goodies.</summary>
 public partial class GameDetailViewModel : ViewModelBase
 {
-    /// <summary>How often the progress bar is allowed to move, in milliseconds.</summary>
-    private const long ProgressIntervalMs = 50;
-
     /// <summary>Descriptions longer than this start folded, with "Show more".</summary>
     private const int LongDescription = 420;
 
@@ -41,7 +38,7 @@ public partial class GameDetailViewModel : ViewModelBase
     private static readonly TimeSpan SlideInterval = TimeSpan.FromSeconds(6);
 
     private readonly ManifestResolver _manifests;
-    private readonly DownloadEngine _downloads;
+    private readonly InstallJobs _installs;
     private readonly string _installRoot;
     private readonly EmbedClient _embed;
     private readonly CoverImageCache _covers;
@@ -49,10 +46,10 @@ public partial class GameDetailViewModel : ViewModelBase
     private readonly ITokenStore _tokens;
     private readonly CatalogClient _catalog;
     private readonly LocalGameState _gameState;
-    private readonly Stopwatch _sinceLastProgress = new();
     private readonly DispatcherTimer _slideTimer = new() { Interval = SlideInterval };
 
-    private CancellationTokenSource? _cancellation;
+    /// <summary>The install this page is showing, if one is running; it outlives the page.</summary>
+    private InstallJob? _job;
     private ResolvedBuild? _build;
     private LaunchTarget? _launchTarget;
     private readonly GalaxyServiceHost _galaxy;
@@ -124,7 +121,7 @@ public partial class GameDetailViewModel : ViewModelBase
     public GameDetailViewModel(
         GameTileViewModel tile,
         ManifestResolver manifests,
-        DownloadEngine downloads,
+        InstallJobs installs,
         string installRoot,
         IReadOnlySet<long> ownedProductIds,
         EmbedClient embed,
@@ -142,7 +139,13 @@ public partial class GameDetailViewModel : ViewModelBase
         _slideTimer.Tick += (_, _) => NextScreenshot();
         Tile = tile;
         _manifests = manifests;
-        _downloads = downloads;
+        _installs = installs;
+
+        // Opening the page of a game that is still downloading picks the download back up.
+        if (installs.Find(tile.Id) is { } job)
+        {
+            Attach(job);
+        }
         _installRoot = installRoot;
         _ownedProductIds = ownedProductIds;
         _embed = embed;
@@ -598,7 +601,8 @@ public partial class GameDetailViewModel : ViewModelBase
             var installPath = new GameLibrary(_installRoot).InstallPathFor(Tile.Id, _build.InstallDirectory);
 
             InstallPath = installPath;
-            IsInstalled = GameLibrary.Contains(installPath, Tile.Id);
+            // GOG's marker file can arrive early in a download, so a running install is not one yet.
+            IsInstalled = _job is null && GameLibrary.Contains(installPath, Tile.Id);
             WasInstalledBefore = IsInstalled;
 
             await RefreshLaunchTargetAsync();
@@ -631,57 +635,70 @@ public partial class GameDetailViewModel : ViewModelBase
     private bool CanInstall => _build is not null && !IsDownloading;
 
     [RelayCommand(CanExecute = nameof(CanInstall))]
-    private async Task InstallAsync()
+    private void Install()
     {
         if (_build is null || InstallPath is not { } installPath)
         {
             return;
         }
 
-        _cancellation = new CancellationTokenSource();
-        IsDownloading = true;
         Error = null;
-        Progress = 0;
-        ProgressText = "Starting…";
-        _sinceLastProgress.Restart();
+        Attach(_installs.Start(Tile.Id, _build, installPath));
+    }
 
-        try
-        {
-            // Progress<T> hops back to the UI thread for us, so the handler can touch bindings.
-            var report = await _downloads.DownloadAsync(
-                _build,
-                installPath,
-                new Progress<DownloadProgress>(OnProgress),
-                _cancellation.Token);
+    private void Attach(InstallJob job)
+    {
+        Detach();
+        _job = job;
+        job.PropertyChanged += OnJobChanged;
+        IsDownloading = job.IsRunning;
+        Progress = job.Progress;
+        ProgressText = job.ProgressText;
+    }
 
-            Progress = 1;
-            ProgressText = report.ChunksDownloaded == 0
-                ? "Already up to date"
-                : $"Installed {Bytes(report.BytesWritten)} in {report.Duration.TotalSeconds:N1}s";
-            IsInstalled = true;
-            await RefreshLaunchTargetAsync();
-            InstallStateChanged?.Invoke(this, EventArgs.Empty);
-        }
-        catch (OperationCanceledException)
+    /// <summary>
+    /// Lets go of the running install, which carries on without this page. Called when the page is
+    /// closed, so a long download does not keep a discarded page alive.
+    /// </summary>
+    public void Detach()
+    {
+        if (_job is not null)
         {
-            ProgressText = "Cancelled — resume by installing again";
+            _job.PropertyChanged -= OnJobChanged;
+            _job = null;
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidDataException
-                                              or IOException or GogApiException or GogAuthException)
+    }
+
+    private void OnJobChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (sender is not InstallJob job)
         {
-            Error = exception.Message;
-            ProgressText = null;
+            return;
         }
-        finally
+
+        switch (e.PropertyName)
         {
-            IsDownloading = false;
-            _cancellation?.Dispose();
-            _cancellation = null;
+            case nameof(InstallJob.Progress):
+                Progress = job.Progress;
+                break;
+            case nameof(InstallJob.ProgressText):
+                ProgressText = job.ProgressText;
+                break;
+            case nameof(InstallJob.IsRunning) when !job.IsRunning:
+                Detach();
+                Error = job.Error;
+                IsDownloading = false;
+                if (job.Succeeded)
+                {
+                    IsInstalled = true;
+                    _ = RefreshLaunchTargetAsync();
+                }
+                break;
         }
     }
 
     [RelayCommand]
-    private void Cancel() => _cancellation?.Cancel();
+    private void Cancel() => _job?.Cancel();
 
     [RelayCommand]
     private Task PlayAsync() => LaunchAsync(withLog: false);
@@ -1181,26 +1198,6 @@ public partial class GameDetailViewModel : ViewModelBase
         _ => $"{(minutes / 60.0).ToString("0.#", CultureInfo.CurrentCulture)} hours",
     };
 
-    /// <summary>
-    /// Throttled: a large build reports thousands of chunks, and repainting for each one would cost
-    /// more than the download.
-    /// </summary>
-    private void OnProgress(DownloadProgress progress)
-    {
-        var finished = progress.ChunksCompleted == progress.TotalChunks;
-
-        if (!finished && _sinceLastProgress.ElapsedMilliseconds < ProgressIntervalMs)
-        {
-            return;
-        }
-
-        _sinceLastProgress.Restart();
-        Progress = progress.Fraction;
-        ProgressText =
-            $"{progress.Fraction:P0} · {progress.ChunksCompleted:N0}/{progress.TotalChunks:N0} chunks · " +
-            $"{Bytes(progress.BytesCompleted)} of {Bytes(progress.TotalBytes)}";
-    }
-
     private static string ChooseOs(GamePlatforms platforms)
     {
         if (OperatingSystem.IsMacOS() && platforms.HasFlag(GamePlatforms.Mac))
@@ -1218,7 +1215,7 @@ public partial class GameDetailViewModel : ViewModelBase
             : "linux";
     }
 
-    private static string Bytes(long value) => value switch
+    internal static string Bytes(long value) => value switch
     {
         >= 1L << 30 => $"{value / (double)(1L << 30):N2} GiB",
         >= 1L << 20 => $"{value / (double)(1L << 20):N1} MiB",
