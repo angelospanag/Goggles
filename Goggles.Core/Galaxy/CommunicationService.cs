@@ -101,8 +101,12 @@ public sealed class CommunicationService : IAsyncDisposable
             {
                 client = await _listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
             }
+            // Disposing stops the listener, and which exception that produces depends on timing: one
+            // already waiting sees cancellation or a socket error, while a loop coming back round from
+            // the connection it just accepted finds the listener stopped ("Not listening").
             catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException
-                                                  || (exception is SocketException && cancellationToken.IsCancellationRequested))
+                                                  || (exception is SocketException or InvalidOperationException
+                                                      && cancellationToken.IsCancellationRequested))
             {
                 return;
             }
