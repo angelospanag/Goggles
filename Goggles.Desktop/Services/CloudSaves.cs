@@ -60,6 +60,19 @@ public sealed class CloudSaves(SaveSyncService service)
         }
     }
 
+    /// <summary>Where a game keeps its saves; empty when GOG names nowhere or cannot be reached.</summary>
+    public async Task<IReadOnlyList<SaveFolder>> GetSaveFoldersAsync(string clientId, string os, SaveLocationResolver locations)
+    {
+        try
+        {
+            return await service.GetSaveFoldersAsync(clientId, os, locations);
+        }
+        catch (Exception exception) when (exception is GogApiException or HttpRequestException)
+        {
+            return [];
+        }
+    }
+
     /// <summary>
     /// Syncs again once <paramref name="game"/> exits, so what was saved in this session reaches the
     /// cloud. Nothing awaits it; the outcome shows on the game's <see cref="GameSaves"/>.

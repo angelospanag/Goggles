@@ -427,6 +427,10 @@ losing a save:
   cloud's" is chosen; a sync that fails (offline) does not stop the game. The game's process is then
   watched and its saves synced when it exits — which is why `GameLauncher` starts a bundle with
   `open -W`, so `open` lasts as long as the app. Syncs for one game never overlap.
+- The game page's ⋮ menu has **Open save folder** (a submenu when there are several locations), and
+  the ☁ line an "Open folder" link. The folders come from the same remote-config locations
+  (`SaveSyncService.GetSaveFoldersAsync`, no token), so a game whose platform has cloud saves turned
+  off — The Coma 2 on macOS — has none to offer.
 - The cloud storage client has automatic decompression off (`GogSession.CreateClient(decompress:
   false)`) and inflates objects itself; a `.DS_Store` is never uploaded.
 

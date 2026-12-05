@@ -531,6 +531,52 @@ public partial class GameDetailViewModel : ViewModelBase
     /// <summary>This game's cloud saves; shared with the library, so a sync after the game exits shows here.</summary>
     public GameSaves Saves { get; }
 
+    /// <summary>Where the game keeps its saves on this computer, as GOG names them for cloud saves.</summary>
+    public ObservableCollection<SaveFolderItem> SaveFolders { get; } = [];
+
+    public bool HasOneSaveFolder => SaveFolders.Count == 1;
+
+    /// <summary>Several locations get a submenu, one entry per location name.</summary>
+    public bool HasManySaveFolders => SaveFolders.Count > 1;
+
+    private async Task LoadSaveFoldersAsync(ResolvedBuild build, string installPath)
+    {
+        SaveFolders.Clear();
+        if (build.ClientId is { } clientId &&
+            SaveLocationResolver.ForNativeBuild(TargetOs, installPath) is { } locations)
+        {
+            foreach (var folder in await _cloudSaves.GetSaveFoldersAsync(clientId, TargetOs, locations))
+            {
+                SaveFolders.Add(new SaveFolderItem(folder, OpenSaveFolder));
+            }
+        }
+
+        OnPropertyChanged(nameof(HasOneSaveFolder));
+        OnPropertyChanged(nameof(HasManySaveFolders));
+    }
+
+    [RelayCommand]
+    private void OpenFirstSaveFolder()
+    {
+        if (SaveFolders.FirstOrDefault() is { } first)
+        {
+            OpenSaveFolder(first.Directory);
+        }
+    }
+
+    /// <summary>Opened rather than revealed, so the saves themselves are what Finder shows.</summary>
+    private void OpenSaveFolder(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            Error = $"No saves yet: {directory} appears once the game first saves.";
+            return;
+        }
+
+        Error = null;
+        Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true })?.Dispose();
+    }
+
     /// <summary>
     /// Whether Goggles can sync this game's saves: installed, a native build (a Windows build under
     /// Wine keeps its saves inside the prefix, not mapped yet), and a manifest with Galaxy credentials.
@@ -627,6 +673,7 @@ public partial class GameDetailViewModel : ViewModelBase
             WasInstalledBefore = IsInstalled;
 
             await RefreshLaunchTargetAsync();
+            _ = LoadSaveFoldersAsync(_build, installPath);
 
             BuildId = _build.BuildId;
             VersionName = _build.VersionName;

@@ -87,6 +87,24 @@ public sealed class SaveSyncService
         _time = time ?? TimeProvider.System;
     }
 
+    /// <summary>
+    /// Where this game keeps its saves on this machine, whether or not anything is there yet. Empty
+    /// when GOG names no cloud-save location for the platform — the only place Goggles learns of one.
+    /// Needs no token: remote-config is public.
+    /// </summary>
+    public async Task<IReadOnlyList<SaveFolder>> GetSaveFoldersAsync(
+        string clientId,
+        string os,
+        SaveLocationResolver locations,
+        CancellationToken cancellationToken = default)
+    {
+        var settings = await _remoteConfig.GetCloudSaveSettingsAsync(clientId, os, cancellationToken).ConfigureAwait(false);
+        return settings.Locations
+            .Select(locations.Resolve)
+            .OfType<SaveFolder>()
+            .ToList();
+    }
+
     public async Task<SaveSyncResult> SyncAsync(SaveSyncRequest request, CancellationToken cancellationToken = default)
     {
         var settings = await _remoteConfig.GetCloudSaveSettingsAsync(request.ClientId, request.Os, cancellationToken)

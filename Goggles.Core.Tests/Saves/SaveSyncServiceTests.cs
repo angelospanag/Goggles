@@ -193,6 +193,18 @@ public sealed class SaveSyncServiceTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_home, "Library", "Application Support", "Studio", "escape.dat")));
     }
 
+    [Fact]
+    public async Task Save_folders_are_found_without_signing_the_game_in_or_touching_the_cloud()
+    {
+        var folders = await _service.GetSaveFoldersAsync(
+            ClientId, "osx", SaveLocationResolver.ForMac("/Games/game.app", _home), TestContext.Current.CancellationToken);
+
+        var folder = Assert.Single(folders);
+        Assert.Equal("saves", folder.Name);
+        Assert.Equal(SaveFolder, folder.Directory);
+        Assert.Empty(_cloud.Calls);
+    }
+
     private Task<SaveSyncResult> SyncAsync() => SyncAsync(null);
 
     private Task<SaveSyncResult> SyncAsync(SaveConflictChoice? conflicts) => _service.SyncAsync(

@@ -242,6 +242,21 @@
                                             <MenuItem Header="Show in file manager"
                                                       Command="{Binding RevealInstallCommand}"
                                                       IsVisible="{Binding IsInstalled}" />
+                                            <MenuItem Header="Open save folder"
+                                                      Command="{Binding OpenFirstSaveFolderCommand}"
+                                                      ToolTip.Tip="{Binding SaveFolders[0].Directory, FallbackValue={x:Null}}"
+                                                      IsVisible="{Binding HasOneSaveFolder}" />
+                                            <MenuItem Header="Save folders"
+                                                      ItemsSource="{Binding SaveFolders}"
+                                                      IsVisible="{Binding HasManySaveFolders}">
+                                                <MenuItem.Styles>
+                                                    <Style Selector="MenuItem > MenuItem" x:DataType="vm:SaveFolderItem">
+                                                        <Setter Property="Header" Value="{Binding Name}" />
+                                                        <Setter Property="Command" Value="{Binding OpenCommand}" />
+                                                        <Setter Property="ToolTip.Tip" Value="{Binding Directory}" />
+                                                    </Style>
+                                                </MenuItem.Styles>
+                                            </MenuItem>
                                             <MenuItem Header="Open last log"
                                                       Command="{Binding OpenLogCommand}"
                                                       IsVisible="{Binding HasLog}" />
@@ -336,6 +351,12 @@
                                             Content="Sync now"
                                             Command="{Binding SyncSavesCommand}"
                                             IsVisible="{Binding !Saves.IsSyncing}"
+                                            VerticalAlignment="Center" />
+                                    <Button Classes="link"
+                                            Content="Open folder"
+                                            ToolTip.Tip="{Binding SaveFolders[0].Directory, FallbackValue={x:Null}}"
+                                            Command="{Binding OpenFirstSaveFolderCommand}"
+                                            IsVisible="{Binding HasOneSaveFolder}"
                                             VerticalAlignment="Center" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Saves.HasConflict}">
