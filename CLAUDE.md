@@ -408,10 +408,14 @@ the CLI is protected too. The CLI's `uninstall` is a dry run unless given `--yes
 
 UI notes: `GogSession` is the single composition root — both the app and the CLI build the client
 stack through it, so they cannot drift. The library grid is a `ListBox` over `Controls/TileWrapPanel`:
-as many columns as a 208 px minimum allows, each stretched to fill the row (a `WrapPanel` left a gap
-of up to a whole tile on the right), with covers held at GOG's 196x110 shape by
+as many columns as a 180 px minimum allows, each stretched to fill the row (a `WrapPanel` left a gap
+of up to a whole tile on the right), with covers held at the 342x482 box-art shape by
 `AspectRatioDecorator`. Neither virtualises; fine for a few hundred tiles, worth revisiting for
 larger libraries. Covers load for the whole library at once, throttled to six concurrent fetches.
+The owned-library endpoints only carry wide 196x110 tile art, so the portrait box art comes from
+the catalogue's `_links.boxArtImage`, one lookup per game: `BoxArtIndex` keeps the answers in
+`boxart.json` (255 games took about 30 s the first time; 7 had none and keep the tile art). Covers
+are decoded at 256 px wide, about 90 MB for that library, against about 170 MB at full size.
 Sign-in happens in the window on macOS: `Goggles.Desktop/Platform/MacWebView.cs` embeds a real `WKWebView`
 through `NativeControlHost` and the Objective-C runtime, and the authorization code is taken from
 the address once GOG redirects. No package and no bundled Chromium — the CEF-based Avalonia web
