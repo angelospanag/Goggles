@@ -27,4 +27,10 @@ public sealed record Achievement
     /// shape isn't officially documented.
     /// </summary>
     public DateTimeOffset? UnlockedAt { get; init; }
+
+    /// <summary>Share of GOG players who have it, in percent (0.4 means 0.4%).</summary>
+    public double? Rarity { get; init; }
+
+    /// <summary>GOG's own band for <see cref="Rarity"/>: Common, Uncommon, Rare, Epic or Legendary.</summary>
+    public string? RarityLevel { get; init; }
 }

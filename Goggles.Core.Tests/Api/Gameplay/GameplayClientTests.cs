@@ -6,6 +6,38 @@ namespace Goggles.Core.Tests.Api.Gameplay;
 public class GameplayClientTests
 {
     [Fact]
+    public async Task GetAchievementsAsync_reads_rarity_and_removes_stray_escapes()
+    {
+        // Shape and escaping as OCTOPATH TRAVELER II returns them (captured 2026-12-05).
+        var handler = new StubHttpMessageHandler("""
+            {
+              "total_count": 1,
+              "items": [
+                {
+                  "achievement_key": "JOB",
+                  "visible": true,
+                  "name": "Master of Your Craft",
+                  "description": "Learned a job\\'s divine skill.",
+                  "rarity": 18.9,
+                  "rarity_level_description": "Uncommon",
+                  "rarity_level_slug": "uncommon"
+                }
+              ]
+            }
+            """);
+
+        var result = await new GameplayClient(new HttpClient(handler)).GetAchievementsAsync(
+            123,
+            456,
+            TestContext.Current.CancellationToken);
+
+        var achievement = Assert.Single(result.Items);
+        Assert.Equal("Learned a job's divine skill.", achievement.Description);
+        Assert.Equal(18.9, achievement.Rarity);
+        Assert.Equal("Uncommon", achievement.RarityLevel);
+    }
+
+    [Fact]
     public async Task GetAchievementsAsync_computes_unlocked_from_date_unlocked()
     {
         // gameplay.gog.com answers in snake_case (confirmed against a live account), unlike

@@ -56,7 +56,9 @@ Goggles.Core/     all logic; no UI dependency
   Api/Auth/         OAuth2, token storage, the auth DelegatingHandler
   Api/Embed/        embed.gog.com — owned library, user data
   Api/ContentSystem/ builds, manifests, secure links, CDN
-  Library/          domain models + LibrarySyncService, LibraryCache (library.json)
+  Api/Catalog/      api.gog.com/v2/games — public store text, screenshots, system requirements
+  Library/          domain models + LibrarySyncService, LibraryCache (library.json),
+                    LocalGameState (games.json: favourites, last played)
   Manifests/        ManifestResolver → ResolvedBuild (files, chunks, offsets)
   Downloads/        DownloadEngine — parallel, resumable, verified
   Launching/        GameLauncher — reads goggame-{id}.info play tasks; WindowsRunner (CrossOver/
@@ -252,8 +254,10 @@ changes. Goggles drives a runner the user already has and never installs one.
   does not inherit the shell's `PATH`.
 - Play-task `arguments` are a single Windows command line; `WindowsCommandLine.Split` applies the C
   runtime's quoting rules so each argument reaches the game intact through `ArgumentList`.
-- The runner's output is discarded like a native game's, so a runner that fails immediately is
-  currently silent in the UI — run the command by hand to see why.
+- Output is discarded on a normal Play. **Play with logs** passes `logPath` to `GameLauncher.Launch`,
+  which writes the command line, everything the game or runner prints, and the exit code to
+  `<app data>/Goggles/logs/{productId}.log` — the way to see why a runner fails immediately. A macOS
+  bundle is exec'd directly in that mode rather than through `open`, whose output never comes back.
 
 ### Achievements: the Galaxy Communication Service (captured, not documented)
 
@@ -342,6 +346,24 @@ owned DLC shown on the Extras tab. Sampled across 26 games on 2026-11-15:
 
 Goodies are saved under `~/Downloads/Goggles/<title>/`, not the library root, which holds only what
 GOG's builds produce.
+
+### The game page: store catalogue (captured, not documented)
+
+`api.gog.com/v2/games/{id}?locale=en-US` is public — no token — and is the same source Heroic's game
+page uses (its system requirements match row for row). HAL-shaped: `description` is store HTML
+(`HtmlText.ToPlainText` flattens it); `_embedded` has `product.globalReleaseDate`, `developers[]`,
+`publisher`, `tags[]` (genres), `features[]`, `screenshots[]._links.self.href` — a template with
+`{formatter}` (`product_card_screenshot_748`, `1600`, …) — and `supportedOperatingSystems[]`, each
+with `systemRequirements[]` of `{type: minimum|recommended, requirements[{id, name, description}]}`.
+It answers 404 for products no longer listed. `_links.galaxyBackgroundImage` is the same 2560×670
+art as gameDetails' `backgroundImage`, compressed half as hard; stretched across a window, the
+difference is visible.
+
+Two things GOG does not have: the sessions endpoint returns only `{"time_sum": 571}`, so "last
+played" is recorded by Goggles at launch (`LocalGameState`), as Heroic records its own; and there is
+no favourites list, so the heart is local too. Achievements carry `rarity` (percent) and
+`rarity_level_description` (Common … Legendary), and some games send `\'` in their text —
+`GameplayClient` unescapes it.
 
 ### Library cache
 

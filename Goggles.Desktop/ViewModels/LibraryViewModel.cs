@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Goggles.Core.Api.Auth;
+using Goggles.Core.Api.Catalog;
 using Goggles.Core.Api.Embed;
 using Goggles.Core.Downloads;
 using Goggles.Core.Installs;
@@ -26,6 +27,8 @@ public partial class LibraryViewModel : ViewModelBase
     private readonly string _installRoot;
     private readonly List<GameTileViewModel> _allGames = [];
     private readonly RunnerPreferences _runnerPreferences = new();
+    private readonly CatalogClient _catalog;
+    private readonly LocalGameState _gameState;
 
     /// <summary>False until the first sync, which is the one allowed to start from the cache.</summary>
     private bool _hasRefreshed;
@@ -82,8 +85,12 @@ public partial class LibraryViewModel : ViewModelBase
         ITokenStore tokens,
         ManifestResolver manifests,
         DownloadEngine downloads,
+        CatalogClient catalog,
+        LocalGameState gameState,
         string installRoot)
     {
+        _catalog = catalog;
+        _gameState = gameState;
         _library = library;
         _cache = cache;
         _embed = embed;
@@ -104,6 +111,8 @@ public partial class LibraryViewModel : ViewModelBase
     public ObservableCollection<string> Categories { get; } = [];
 
     public int PlayableCount => _allGames.Count(game => game.SupportsCurrentPlatform);
+
+    public int FavoriteCount => _allGames.Count(game => _gameState.IsFavorite(game.Id));
 
     public bool IsEmpty => !IsLoading && Games.Count == 0;
 
@@ -267,10 +276,18 @@ public partial class LibraryViewModel : ViewModelBase
 
         // Everything in the library is owned, which is exactly what depot filtering needs.
         var owned = _allGames.Select(game => game.Id).ToHashSet();
+        Detail?.StopSlideshow();
         var detail = new GameDetailViewModel(
-            value, _manifests, _downloads, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences);
+            value, _manifests, _downloads, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences,
+            _catalog, _gameState);
 
         detail.BackRequested += (_, _) => SelectedGame = null;
+
+        detail.FavoriteChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(FavoriteCount));
+            ApplyFilter();
+        };
 
         // Installing or removing a game changes which filter it belongs in.
         detail.InstallStateChanged += (_, _) =>
@@ -319,6 +336,7 @@ public partial class LibraryViewModel : ViewModelBase
             LibraryFilter.Installed => game.IsInstalled,
             LibraryFilter.NotInstalled => !game.IsInstalled,
             LibraryFilter.Playable => game.SupportsCurrentPlatform,
+            LibraryFilter.Favorites => _gameState.IsFavorite(game.Id),
             _ => true,
         });
 
