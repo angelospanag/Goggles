@@ -618,10 +618,11 @@
                                         </TextBlock.IsVisible>
                                     </TextBlock>
 
-                                    <ItemsControl ItemsSource="{Binding AllAchievements}">
+                                    <ItemsControl ItemsSource="{Binding AllAchievements}" Margin="0,0,-16,0">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <UniformGrid Columns="2" ColumnSpacing="20" RowSpacing="20" />
+                                                <!-- As many columns as fit — three on a wide window, one on a narrow one. -->
+                                                <controls:TileWrapPanel MinItemWidth="400" />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.Styles>
@@ -634,7 +635,7 @@
                                         </ItemsControl.Styles>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:AchievementProgressItem">
-                                                <Border Background="#262C3034" CornerRadius="10" Padding="18,16"
+                                                <Border Background="#E6252A2E" CornerRadius="10" Padding="18,16" Margin="0,0,16,16"
                                                         Classes.locked="{Binding !IsUnlocked}">
                                                     <Grid ColumnDefinitions="72,*" ColumnSpacing="18">
                                                         <Border Grid.Column="0" Width="72" Height="72" CornerRadius="8"
@@ -654,6 +655,7 @@
                                                                        IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                                             <TextBlock FontSize="14"
                                                                        Opacity="0.75"
+                                                                       TextWrapping="Wrap"
                                                                        Text="{Binding Footnote}"
                                                                        IsVisible="{Binding Footnote, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                                         </StackPanel>
