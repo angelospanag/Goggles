@@ -41,6 +41,8 @@ public partial class GameDetailViewModel : ViewModelBase
     private readonly ManifestResolver _manifests;
     private readonly InstallJobs _installs;
     private readonly CloudSaves _cloudSaves;
+    private readonly PlaySessions _sessions;
+    private readonly UnfinishedInstalls _unfinished;
     private readonly string _installRoot;
     private readonly EmbedClient _embed;
     private readonly CoverImageCache _covers;
@@ -125,6 +127,8 @@ public partial class GameDetailViewModel : ViewModelBase
         ManifestResolver manifests,
         InstallJobs installs,
         CloudSaves cloudSaves,
+        PlaySessions sessions,
+        UnfinishedInstalls unfinished,
         string installRoot,
         IReadOnlySet<long> ownedProductIds,
         EmbedClient embed,
@@ -144,6 +148,8 @@ public partial class GameDetailViewModel : ViewModelBase
         _manifests = manifests;
         _installs = installs;
         _cloudSaves = cloudSaves;
+        _sessions = sessions;
+        _unfinished = unfinished;
         Saves = cloudSaves.For(tile.Id);
 
         // Opening the page of a game that is still downloading picks the download back up.
@@ -669,7 +675,12 @@ public partial class GameDetailViewModel : ViewModelBase
 
             InstallPath = installPath;
             // GOG's marker file can arrive early in a download, so a running install is not one yet.
-            IsInstalled = _job is null && GameLibrary.Contains(installPath, Tile.Id);
+            IsInstalled = _job is null && GameLibrary.Contains(installPath, Tile.Id) &&
+                          !_unfinished.Contains(Tile.Id, installPath);
+            if (_job is null && _unfinished.Contains(Tile.Id, installPath))
+            {
+                ProgressText = "The last install did not finish. Install picks up where it stopped.";
+            }
             WasInstalledBefore = IsInstalled;
 
             await RefreshLaunchTargetAsync();
@@ -935,13 +946,10 @@ public partial class GameDetailViewModel : ViewModelBase
             await _galaxy.EnsureStartedAsync();
             var process = await Task.Run(() => new GameLauncher().Launch(target, runner, logPath));
 
-            if (saves is not null && process is not null)
+            // Playtime and the after-game save sync both wait for the game to exit.
+            if (process is not null)
             {
-                _cloudSaves.SyncAfterExit(Tile.Id, process, saves);
-            }
-            else
-            {
-                process?.Dispose();
+                _sessions.Watch(Tile.Id, process, saves);
             }
 
             _gameState.RecordPlayed(Tile.Id);
@@ -1041,6 +1049,7 @@ public partial class GameDetailViewModel : ViewModelBase
         {
             var result = await Task.Run(
                 () => new GameUninstaller().Uninstall(_installRoot, InstallPath, Tile.Id));
+            _unfinished.Clear(Tile.Id);
 
             IsInstalled = false;
             WasInstalledBefore = false;

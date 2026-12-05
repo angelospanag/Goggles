@@ -11,6 +11,7 @@ using Goggles.Core.Installs;
 using Goggles.Core.Launching;
 using Goggles.Core.Library;
 using Goggles.Core.Manifests;
+using Goggles.Core.Playtime;
 using Goggles.Core.Saves;
 using Goggles.Desktop.Services;
 
@@ -28,6 +29,8 @@ public partial class LibraryViewModel : ViewModelBase
     private readonly ManifestResolver _manifests;
     private readonly InstallJobs _installs;
     private readonly CloudSaves _cloudSaves;
+    private readonly PlaySessions _sessions;
+    private readonly UnfinishedInstalls _unfinished;
     private readonly string _installRoot;
     private readonly List<GameTileViewModel> _allGames = [];
     private readonly RunnerPreferences _runnerPreferences = new();
@@ -100,6 +103,8 @@ public partial class LibraryViewModel : ViewModelBase
         ManifestResolver manifests,
         DownloadEngine downloads,
         SaveSyncService saveSync,
+        PlaytimeReporter playtime,
+        UnfinishedInstalls unfinished,
         CatalogClient catalog,
         LocalGameState gameState,
         BoxArtIndex boxArt,
@@ -117,8 +122,13 @@ public partial class LibraryViewModel : ViewModelBase
         _stats = stats;
         _tokens = tokens;
         _manifests = manifests;
-        _installs = new InstallJobs(downloads);
+        _unfinished = unfinished;
+        _installs = new InstallJobs(downloads, unfinished);
         _cloudSaves = new CloudSaves(saveSync);
+        _sessions = new PlaySessions(playtime, _cloudSaves);
+
+        // Sessions played offline, or that GOG did not take last time, go out now.
+        _ = FlushPlaytimeAsync(playtime);
 
         // The game's page may be closed by now, so the library restates what is installed itself.
         _installs.Started += (_, job) => FindGame(job.ProductId)?.Install = job;
@@ -257,6 +267,18 @@ public partial class LibraryViewModel : ViewModelBase
     /// </summary>
     private GameTileViewModel? FindGame(long productId) => _allGames.Find(game => game.Id == productId);
 
+    private static async Task FlushPlaytimeAsync(PlaytimeReporter playtime)
+    {
+        try
+        {
+            await playtime.FlushAsync();
+        }
+        catch (Exception exception) when (exception is GogApiException or GogAuthException or HttpRequestException
+                                              or IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     private void StartCheckingForUpdates()
     {
         _updateChecking?.Cancel();
@@ -304,7 +326,11 @@ public partial class LibraryViewModel : ViewModelBase
         var installed = new Dictionary<long, string?>();
         foreach (var game in new GameLibrary(_installRoot).Scan())
         {
-            installed.TryAdd(game.ProductId, game.BuildId);
+            // An install that never completed has GOG's marker but not necessarily the game.
+            if (!_unfinished.Contains(game.ProductId, game.InstallPath))
+            {
+                installed.TryAdd(game.ProductId, game.BuildId);
+            }
         }
 
         foreach (var game in _allGames)
@@ -367,7 +393,7 @@ public partial class LibraryViewModel : ViewModelBase
         Detail?.StopSlideshow();
         Detail?.Detach();
         var detail = new GameDetailViewModel(
-            value, _manifests, _installs, _cloudSaves, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences,
+            value, _manifests, _installs, _cloudSaves, _sessions, _unfinished, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences,
             _catalog, _gameState, _galaxy);
 
         // Closed directly rather than through the selection, which may already be empty — the game

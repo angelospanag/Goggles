@@ -565,7 +565,10 @@ async Task<int> DownloadAsync()
         $"({Bytes(build.TotalSize)} installed), {parallelChunks} at a time");
     Console.WriteLine();
 
+    // The same record the desktop app keeps: until this completes, the folder is not an install.
+    clients.UnfinishedInstalls.Mark(productId, destination);
     var report = await clients.Downloads.DownloadAsync(build, destination, new Progress<DownloadProgress>(Render));
+    clients.UnfinishedInstalls.Clear(productId);
 
     Console.WriteLine();
     Console.WriteLine(
@@ -666,8 +669,10 @@ async Task<int> UpdateAsync()
         return 1;
     }
 
+    clients.UnfinishedInstalls.Mark(productId, installed.InstallPath);
     var report = await clients.Downloads.DownloadAsync(next, installed.InstallPath);
     var removed = current is null ? 0 : GameUpdater.RemoveFiles(installed.InstallPath, BuildDiff.Compare(current, next).Removed);
+    clients.UnfinishedInstalls.Clear(productId);
     Console.WriteLine(
         $"Updated in {report.Duration.TotalSeconds:N1}s — {report.ChunksDownloaded:N0} chunks downloaded, " +
         $"{report.ChunksSkipped:N0} kept, {removed} file(s) removed.");
@@ -689,6 +694,12 @@ async Task<int> PlayAsync()
     if (installed is null)
     {
         Console.Error.WriteLine($"No install of {productId} found under {root}.");
+        return 1;
+    }
+
+    if (new UnfinishedInstalls().Contains(productId, installed.InstallPath))
+    {
+        Console.Error.WriteLine($"The install in '{installed.InstallPath}' never finished; run download {productId} to complete it.");
         return 1;
     }
 
