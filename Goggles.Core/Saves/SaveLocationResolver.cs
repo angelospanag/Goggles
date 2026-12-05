@@ -20,6 +20,19 @@ public sealed class SaveLocationResolver
 
     private SaveLocationResolver(IReadOnlyDictionary<string, string> roots) => _roots = roots;
 
+    /// <summary>
+    /// The resolver for a build of <paramref name="os"/> running natively here, or null when it would
+    /// run through Wine — its saves live inside the prefix, which is not mapped yet.
+    /// </summary>
+    public static SaveLocationResolver? ForNativeBuild(string os, string installPath) => os switch
+    {
+        "osx" when OperatingSystem.IsMacOS() => ForMac(installPath),
+        "linux" when OperatingSystem.IsLinux() => ForLinux(installPath),
+        "windows" when OperatingSystem.IsWindows() => ForWindows(
+            installPath, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
+        _ => null,
+    };
+
     /// <summary>A native macOS build.</summary>
     public static SaveLocationResolver ForMac(string installPath, string? home = null)
     {

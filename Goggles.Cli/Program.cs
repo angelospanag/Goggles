@@ -939,16 +939,7 @@ async Task<int> SyncSavesAsync(GogSession clients, long productId, JsonElement m
     var installDirectory = manifest.TryGetProperty("installDirectory", out var directory) ? directory.GetString() : null;
     var installPath = new GameLibrary(LibraryRoot()).InstallPathFor(productId, installDirectory);
 
-    SaveLocationResolver? locations = operatingSystem switch
-    {
-        "osx" when OperatingSystem.IsMacOS() => SaveLocationResolver.ForMac(installPath),
-        "linux" when OperatingSystem.IsLinux() => SaveLocationResolver.ForLinux(installPath),
-        "windows" when OperatingSystem.IsWindows() => SaveLocationResolver.ForWindows(
-            installPath, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
-        _ => null,
-    };
-
-    if (locations is null)
+    if (SaveLocationResolver.ForNativeBuild(operatingSystem, installPath) is not { } locations)
     {
         Console.Error.WriteLine($"Syncing {operatingSystem} saves on this machine needs a Wine prefix, which is not supported yet.");
         return 2;

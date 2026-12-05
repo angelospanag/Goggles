@@ -230,8 +230,9 @@ Windows-only titles run on macOS/Linux through CrossOver or Wine — A.D. 2044 h
 through a CrossOver 26.2 bottle end to end. The runner is picked per game in the detail panel; the
 CLI's `play` still launches natively only.
 
-Cloud saves sync in Core and from the CLI (`saves --sync`), confirmed live for Absolute Drift on macOS;
-the desktop app does not call it yet.
+Cloud saves sync for native builds: before Play and after the game quits, from the desktop app, and
+with `saves --sync` from the CLI — confirmed live for Absolute Drift on macOS. Windows builds under
+CrossOver/Wine do not sync yet (their saves live in the bottle, which is not mapped).
 
 Not built yet: install execution (dependencies/redistributables are listed but not
 run), cloud saves, creating bottles or managing Wine builds, Proton.
@@ -421,6 +422,11 @@ losing a save:
 - A download over an existing file copies it to `saves/{userId}/backups/{clientId}/{time}/` first,
   is written beside its target and renamed into place, with the uploader's recorded mtime.
 - Cloud names and location templates are GOG's input: `..` and empty segments are refused.
+- **In the desktop app** (`Services/CloudSaves`, owned by the library screen like installs): Play
+  syncs first and holds the game back on a conflict until "Keep this computer's" or "Keep the
+  cloud's" is chosen; a sync that fails (offline) does not stop the game. The game's process is then
+  watched and its saves synced when it exits — which is why `GameLauncher` starts a bundle with
+  `open -W`, so `open` lasts as long as the app. Syncs for one game never overlap.
 - The cloud storage client has automatic decompression off (`GogSession.CreateClient(decompress:
   false)`) and inflates objects itself; a `.DS_Store` is never uploaded.
 

@@ -18,6 +18,7 @@ using Goggles.Core.Installs;
 using Goggles.Core.Launching;
 using Goggles.Core.Library;
 using Goggles.Core.Manifests;
+using Goggles.Core.Saves;
 using Goggles.Desktop.Services;
 
 namespace Goggles.Desktop.ViewModels;
@@ -39,6 +40,7 @@ public partial class GameDetailViewModel : ViewModelBase
 
     private readonly ManifestResolver _manifests;
     private readonly InstallJobs _installs;
+    private readonly CloudSaves _cloudSaves;
     private readonly string _installRoot;
     private readonly EmbedClient _embed;
     private readonly CoverImageCache _covers;
@@ -122,6 +124,7 @@ public partial class GameDetailViewModel : ViewModelBase
         GameTileViewModel tile,
         ManifestResolver manifests,
         InstallJobs installs,
+        CloudSaves cloudSaves,
         string installRoot,
         IReadOnlySet<long> ownedProductIds,
         EmbedClient embed,
@@ -140,6 +143,8 @@ public partial class GameDetailViewModel : ViewModelBase
         Tile = tile;
         _manifests = manifests;
         _installs = installs;
+        _cloudSaves = cloudSaves;
+        Saves = cloudSaves.For(tile.Id);
 
         // Opening the page of a game that is still downloading picks the download back up.
         if (installs.Find(tile.Id) is { } job)
@@ -523,6 +528,22 @@ public partial class GameDetailViewModel : ViewModelBase
 
     public string? InstallPath { get; private set; }
 
+    /// <summary>This game's cloud saves; shared with the library, so a sync after the game exits shows here.</summary>
+    public GameSaves Saves { get; }
+
+    /// <summary>
+    /// Whether Goggles can sync this game's saves: installed, a native build (a Windows build under
+    /// Wine keeps its saves inside the prefix, not mapped yet), and a manifest with Galaxy credentials.
+    /// Whether GOG keeps cloud saves for it at all is only known after the first sync.
+    /// </summary>
+    public bool CanSyncSaves => IsInstalled && SaveRequest() is not null;
+
+    partial void OnIsInstalledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSyncSaves));
+        SyncSavesCommand.NotifyCanExecuteChanged();
+    }
+
     /// <summary>
     /// Whether the game was already on disk when this panel opened — distinct from
     /// <see cref="IsInstalled"/>, which also becomes true the moment an install finishes.
@@ -615,6 +636,8 @@ public partial class GameDetailViewModel : ViewModelBase
 
             OnPropertyChanged(nameof(InstallPath));
             OnPropertyChanged(nameof(WasInstalledBefore));
+            OnPropertyChanged(nameof(CanSyncSaves));
+            SyncSavesCommand.NotifyCanExecuteChanged();
             InstallCommand.NotifyCanExecuteChanged();
         }
         // LoadAsync runs fire-and-forget, so anything not caught here is lost silently. A rejected
@@ -700,6 +723,37 @@ public partial class GameDetailViewModel : ViewModelBase
     [RelayCommand]
     private void Cancel() => _job?.Cancel();
 
+    [RelayCommand(CanExecute = nameof(CanSyncSaves))]
+    private Task SyncSavesAsync() => SaveRequest() is { } request ? _cloudSaves.SyncAsync(Tile.Id, request) : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task KeepLocalSavesAsync() => SettleConflictAsync(SaveConflictChoice.KeepLocal);
+
+    /// <summary>Local files that would be replaced are copied aside first; the status says where.</summary>
+    [RelayCommand]
+    private Task KeepCloudSavesAsync() => SettleConflictAsync(SaveConflictChoice.KeepCloud);
+
+    private Task SettleConflictAsync(SaveConflictChoice choice) =>
+        SaveRequest(choice) is { } request ? _cloudSaves.SyncAsync(Tile.Id, request) : Task.CompletedTask;
+
+    private SaveSyncRequest? SaveRequest(SaveConflictChoice? conflicts = null)
+    {
+        if (_build is not { ClientId: { } clientId, ClientSecret: { } clientSecret } || InstallPath is not { } installPath ||
+            SaveLocationResolver.ForNativeBuild(TargetOs, installPath) is not { } locations)
+        {
+            return null;
+        }
+
+        return new SaveSyncRequest
+        {
+            ClientId = clientId,
+            ClientSecret = clientSecret,
+            Os = TargetOs,
+            Locations = locations,
+            Conflicts = conflicts,
+        };
+    }
+
     [RelayCommand]
     private Task PlayAsync() => LaunchAsync(withLog: false);
 
@@ -723,10 +777,28 @@ public partial class GameDetailViewModel : ViewModelBase
             var runner = NeedsRunner ? SelectedRunner : null;
             var logPath = withLog ? LogPath : null;
 
+            // Bring the cloud's saves down first. A conflict stops here: the game would overwrite one
+            // side or the other, so the user chooses before it runs. A sync that fails (offline, say)
+            // does not stop the game — Galaxy lets it run too.
+            var saves = runner is null ? SaveRequest() : null;
+            if (saves is not null && !await _cloudSaves.SyncAsync(Tile.Id, saves) && Saves.HasConflict)
+            {
+                return;
+            }
+
             // Before the game starts, since its Galaxy SDK connects early and gives up after a few
             // retries. If Galaxy or Comet already holds the port, the game talks to that instead.
             await _galaxy.EnsureStartedAsync();
-            await Task.Run(() => new GameLauncher().Launch(target, runner, logPath));
+            var process = await Task.Run(() => new GameLauncher().Launch(target, runner, logPath));
+
+            if (saves is not null && process is not null)
+            {
+                _cloudSaves.SyncAfterExit(Tile.Id, process, saves);
+            }
+            else
+            {
+                process?.Dispose();
+            }
 
             _gameState.RecordPlayed(Tile.Id);
             LastPlayed = RelativeTime.Format(DateTimeOffset.UtcNow);
