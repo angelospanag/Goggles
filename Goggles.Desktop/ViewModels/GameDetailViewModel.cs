@@ -996,7 +996,10 @@ public partial class GameDetailViewModel : ViewModelBase
             return;
         }
 
-        var log = TextWriter.Synchronized(new StringWriter());
+        // Synchronized because helper programs' output arrives on other threads; the text is read
+        // back from the StringWriter itself, since the wrapper's ToString is only its type name.
+        var buffer = new StringWriter();
+        var log = TextWriter.Synchronized(buffer);
         try
         {
             var report = await Task.Run(() => _setup.InstallAsync(Tile.Id, installPath, Language, environment, log));
@@ -1005,7 +1008,7 @@ public partial class GameDetailViewModel : ViewModelBase
                 return;
             }
 
-            await File.WriteAllTextAsync(SetupLogPath, log.ToString());
+            await File.WriteAllTextAsync(SetupLogPath, buffer.ToString());
             ProgressText = report.Problems.Count == 0
                 ? $"Set up in {runner?.DisplayName ?? "Windows"}"
                 : $"Set up, but {report.Problems.Count} step(s) did not work. See {SetupLogPath}";
