@@ -226,8 +226,9 @@ The desktop app signs in, shows the owned library as a grid with cover art and l
 detail panel installs and launches games. Absolute Drift has been fetched as a native macOS `.app`
 bundle and resolved to a runnable play task end to end.
 
-Native games launched from the desktop app report achievements and stats to GOG through Goggles'
-own Galaxy service — confirmed with a real unlock in The Coma 2 (see Achievements below).
+Games launched from the desktop app report achievements and stats to GOG through Goggles' own
+Galaxy service — confirmed with real unlocks in The Coma 2 (native macOS) and Hell is Us (a Windows
+build in a CrossOver bottle); see Achievements below.
 
 Windows-only titles run on macOS/Linux through CrossOver or Wine — A.D. 2044 has been launched
 through a CrossOver 26.2 bottle end to end. The runner is picked per game in the detail panel; the
@@ -240,8 +241,7 @@ session is not yet.
 
 Windows builds' install scripts run before Play, in the game's bottle — Hercules starts because of
 it (see Install scripts below). Not built yet: dependencies/redistributables (listed but not
-installed), generation 1 builds, achievements for Windows builds under CrossOver/Wine, creating
-bottles or managing Wine builds, Proton.
+installed), generation 1 builds, creating bottles or managing Wine builds, Proton.
 
 ### Launching (captured, not documented)
 
@@ -284,7 +284,7 @@ Games do not report achievements themselves. Their Galaxy SDK connects to a serv
 to. Heroic solves this by bundling Comet (Rust, imLinguin/comet) as a separate process; Goggles builds
 the service into Core instead. Phases 1 (observe), 2 (answer auth), 3 (achievements and stats) and
 4 (run it from the desktop app) are done, and **an unlock has reached GOG end to end** — see below.
-What remains is Windows games under CrossOver/Wine.
+Windows games under CrossOver reach it too, with no bridge — see below.
 
 - **Framing:** big-endian `u16` header length, a protobuf `gog.protocols.pb.Header` (`sort`, `type`,
   `size`, `oseq`), then `size` bytes of body. A reply quotes the request's `oseq` as `rseq`, header
@@ -308,6 +308,7 @@ What remains is Windows games under CrossOver/Wine.
   `clients/{gameClientId}/…` with the game's. Writes go to the client id with the game's token, as
   Comet sends them — confirmed for both stats and achievements (below).
 - Under Wine, some SDK versions also want a registered Windows service (Comet ships a dummy one).
+  Hell is Us did not; an older SDK might.
 
 **Confirmed against a real game (2026-11-14, Absolute Drift, native macOS, `libGalaxy64.dylib`):**
 
@@ -383,8 +384,11 @@ taken, the game is answered by whoever holds it and Goggles tries again next lau
 service, since the handler remembers who is signed in. Every message and reply is logged, credentials
 redacted, to `<app data>/Goggles/logs/galaxy.log`, replaced each run.
 
-Next: verify a real unlock, then CrossOver (some SDKs under Wine also want a registered Windows
-service, which Comet fakes).
+**Under CrossOver (confirmed 2026-12-06, Hell is Us, Windows build, CrossOver 26.2):** a game under
+Wine opens real macOS sockets, so its SDK's connection to `127.0.0.1:9977` reaches Goggles' service
+with nothing in between. Hell is Us signed in with its own client id (`55481474529838279`) and
+three unlocks over the day reached GOG, none left pending. It did not need the registered Windows
+service Comet fakes.
 
 ### Cloud saves (captured, not documented)
 
