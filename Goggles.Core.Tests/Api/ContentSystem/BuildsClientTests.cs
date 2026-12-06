@@ -108,6 +108,51 @@ public class BuildsClientTests
     }
 
     [Fact]
+    public async Task Reads_a_generation_1_entry_whose_legacy_build_id_is_a_number()
+    {
+        // Empire Earth Gold Edition's list (2026-12-06) ends with this. As a string-typed field it
+        // failed the whole list, and with it the Install button.
+        var handler = new StubHttpMessageHandler("""
+            {
+              "total_count": 1,
+              "count": 1,
+              "items": [
+                {
+                  "build_id": "1581",
+                  "product_id": "1207658777",
+                  "os": "windows",
+                  "branch": null,
+                  "version_name": "",
+                  "tags": [],
+                  "public": true,
+                  "date_published": "2015-01-08T19:38:03+0000",
+                  "generation": 1,
+                  "link": "https://gog-cdn-fastly.gog.com/content-system/v1/manifests/1207658777/windows/27117483/repository.json",
+                  "legacy_build_id": 27117483
+                }
+              ]
+            }
+            """);
+
+        var builds = await new BuildsClient(new HttpClient(handler)).GetBuildsAsync(
+            1207658777,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(27117483, builds.Items.Single().LegacyBuildId);
+    }
+
+    [Fact]
+    public async Task An_unreadable_list_is_an_api_error()
+    {
+        var handler = new StubHttpMessageHandler("""{"items": [{"generation": "two"}]}""");
+
+        await Assert.ThrowsAsync<GogApiException>(
+            () => new BuildsClient(new HttpClient(handler)).GetBuildsAsync(
+                1,
+                cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task A_failed_request_carries_the_status()
     {
         var handler = new StubHttpMessageHandler("nope", HttpStatusCode.NotFound);

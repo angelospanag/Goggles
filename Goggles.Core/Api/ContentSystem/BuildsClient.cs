@@ -49,9 +49,20 @@ public sealed class BuildsClient
                 body);
         }
 
-        return await response.Content
-                   .ReadFromJsonAsync<BuildList>(JsonOptions, cancellationToken)
-                   .ConfigureAwait(false)
-               ?? throw new GogApiException($"GOG returned an empty build list for {productId}.");
+        BuildList? builds;
+        try
+        {
+            builds = await response.Content
+                .ReadFromJsonAsync<BuildList>(JsonOptions, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        // A field GOG sends in an unexpected shape must surface as an API error the UI shows,
+        // not escape callers that only catch GogApiException.
+        catch (JsonException exception)
+        {
+            throw new GogApiException($"Could not read the build list for {productId}: {exception.Message}");
+        }
+
+        return builds ?? throw new GogApiException($"GOG returned an empty build list for {productId}.");
     }
 }

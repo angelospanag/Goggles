@@ -49,5 +49,10 @@ public sealed record Build
 
     public IReadOnlyList<string> Tags { get; init; } = [];
 
-    public string? LegacyBuildId { get; init; }
+    /// <summary>
+    /// The generation 1 build id, on generation 1 entries. Sent as a JSON number (Empire Earth Gold
+    /// Edition, 2026-12-06), though documented as a string; either is accepted.
+    /// </summary>
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+    public long? LegacyBuildId { get; init; }
 }
