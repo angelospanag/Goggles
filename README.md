@@ -148,6 +148,12 @@ Install the Windows build as usual, then pick a runner under **Run with** on the
 press Play. Each game remembers its own choice, and new games start with the last one you picked.
 Bottles you add in CrossOver show up the next time you open a game.
 
+Before Play, Goggles also applies the game's install script in that bottle: the registry keys,
+settings files and support files GOG Galaxy would set up. Some older games refuse to start without
+them; Disney's Hercules asks you to "Run SETUP from the CD". This happens the first time, after an
+update, and when you move a game to another bottle, and its steps are logged to
+`logs/<game id>-setup.log` in the app's data folder.
+
 Goggles drives these tools; it doesn't install them, create bottles, or set up a game's
 redistributables (DirectX, Visual C++ runtimes). If a game starts and then complains about a missing
 DLL, install the runtime into its bottle from CrossOver.
@@ -155,7 +161,9 @@ DLL, install the runtime into its bottle from CrossOver.
 ## Achievements
 
 Games launched from Goggles unlock achievements on GOG, the same as from GOG Galaxy. This works for
-native builds (tested on macOS); Windows games running in CrossOver or Wine don't report them yet.
+native builds (tested on macOS) and for Windows games running in CrossOver (tested with Hell is Us):
+a game in a bottle reaches the service on your Mac directly. Plain Wine should work the same way but
+hasn't been tested.
 
 Games don't report achievements themselves. Each one ships with GOG's Galaxy SDK, which hands unlocks
 to a background service that the GOG Galaxy app runs on your machine (`127.0.0.1:9977`), and that
@@ -228,14 +236,17 @@ download engine can't accidentally touch the UI thread.
 - [x] Manifest resolution — build/branch/language/bitness selection against GOG's undocumented
       generation 2 manifests
 - [x] Download engine — multi-threaded, resumable, checksum-verified
-- [ ] Install execution — running bundled dependencies and redistributables
+- [x] Install scripts — the registry keys, settings and support files a Windows game expects, applied
+      in its bottle before Play
+- [ ] Dependencies and redistributables (DirectX, Visual C++ runtimes)
+- [ ] Older games that only have generation 1 builds
 - [x] Launch — native builds, via the play tasks GOG ships with each install
 - [x] Playtime reported to GOG after each session, queued while offline
 - [x] "Recently played" library order, for games started from Goggles
 - [x] Interrupted installs are never mistaken for installed games
 - [x] Cloud save sync, compatible with GOG Galaxy — native games, and Windows games in CrossOver or Wine
-- [x] Achievement and stats sync for native games — Goggles' own stand-in for Galaxy's local service
-- [ ] Achievements for Windows games running in CrossOver or Wine
+- [x] Achievement and stats sync — Goggles' own stand-in for Galaxy's local service, for native games
+      and Windows games in CrossOver
 - [x] Game updates — installed games are checked against GOG, and an update downloads only the
       chunks that changed and removes files the new version dropped
 - [ ] Delta patching with GOG's own patch files
