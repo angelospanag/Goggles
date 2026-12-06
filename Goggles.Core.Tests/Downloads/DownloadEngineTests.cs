@@ -56,6 +56,37 @@ public class DownloadEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task Writes_support_files_to_the_support_directory()
+    {
+        var support = Path.Combine(_directory, "support");
+        var install = Path.Combine(_directory, "install");
+        var config = Content(30);
+        var build = BuildFor(("game.exe", Content(10)), ("1/app/lure.ini", config));
+        build = build with { Files = [build.Files[0], build.Files[1] with { Flags = ["support"] }] };
+
+        await CreateEngine(out _).DownloadAsync(
+            build,
+            install,
+            cancellationToken: TestContext.Current.CancellationToken,
+            supportDirectory: support);
+
+        Assert.Equal(config, await File.ReadAllBytesAsync(
+            Path.Combine(support, "1", "app", "lure.ini"),
+            TestContext.Current.CancellationToken));
+        Assert.False(Directory.Exists(Path.Combine(install, "1")));
+    }
+
+    [Fact]
+    public async Task A_build_with_support_files_needs_a_support_directory()
+    {
+        var build = BuildFor(("1/app/lure.ini", Content(30)));
+        build = build with { Files = [build.Files[0] with { Flags = ["support"] }] };
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => CreateEngine(out _).DownloadAsync(build, _directory, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Reports_progress_for_every_chunk()
     {
         var build = BuildFor(("game.bin", Content(200)));

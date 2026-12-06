@@ -34,7 +34,10 @@ public sealed record ResolvedBuild
 
 public sealed record ResolvedFile
 {
-    /// <summary>Validated relative path using this platform's separator.</summary>
+    /// <summary>
+    /// Validated relative path using this platform's separator: relative to the install directory, or
+    /// for a <see cref="IsSupport"/> file to the support directory, as <c>{productId}/{path}</c>.
+    /// </summary>
     public required string Path { get; init; }
 
     /// <summary>Product this file's chunks belong to — DLC depots use a different id to the base game.</summary>
@@ -51,6 +54,12 @@ public sealed record ResolvedFile
     public long DownloadSize => Chunks.Sum(chunk => chunk.CompressedSize);
 
     public bool IsExecutable => Flags.Contains("executable", StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A file for the install script rather than the game, kept outside the install directory and
+    /// copied into place by the script's <c>supportData</c> actions — see <see cref="Setup.GameSetup"/>.
+    /// </summary>
+    public bool IsSupport => Flags.Contains("support", StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed record ResolvedChunk

@@ -45,7 +45,7 @@ public class ManifestResolverTests
         var build = await ResolveAsync();
 
         // The depot also lists a DepotDirectory and a DepotLink; the third depot adds the DLC file.
-        Assert.Equal(3, build.Files.Count);
+        Assert.Equal(4, build.Files.Count);
     }
 
     [Fact]
@@ -83,6 +83,17 @@ public class ManifestResolverTests
         var build = await ResolveAsync();
 
         Assert.Contains(build.Files, file => file.Path == "dlc.pak");
+    }
+
+    [Fact]
+    public async Task Puts_support_files_under_their_product_id()
+    {
+        var build = await ResolveAsync();
+        var support = build.Files.Single(file => file.IsSupport);
+
+        // Relative to the support directory, where each product's script finds its own as {supportDir}.
+        Assert.Equal(Path.Combine("1", "app", "lure.ini"), support.Path);
+        Assert.DoesNotContain(build.Files, file => !file.IsSupport && file.Path.EndsWith("lure.ini"));
     }
 
     [Fact]
@@ -278,6 +289,12 @@ public class ManifestResolverTests
                   { "md5": "m3", "compressedMd5": "c3", "size": 150, "compressedSize": 12 },
                   { "md5": "m4", "compressedMd5": "c4", "size": 50, "compressedSize": 8 }
                 ]
+              },
+              {
+                "path": "app\\lure.ini",
+                "type": "DepotFile",
+                "flags": ["support"],
+                "chunks": [{ "md5": "m5", "compressedMd5": "c5", "size": 20, "compressedSize": 6 }]
               },
               { "path": "data", "type": "DepotDirectory" },
               { "path": "link", "type": "DepotLink" }

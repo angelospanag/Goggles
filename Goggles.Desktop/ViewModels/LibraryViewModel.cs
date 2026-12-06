@@ -13,6 +13,7 @@ using Goggles.Core.Library;
 using Goggles.Core.Manifests;
 using Goggles.Core.Playtime;
 using Goggles.Core.Saves;
+using Goggles.Core.Setup;
 using Goggles.Desktop.Services;
 
 namespace Goggles.Desktop.ViewModels;
@@ -31,6 +32,7 @@ public partial class LibraryViewModel : ViewModelBase
     private readonly CloudSaves _cloudSaves;
     private readonly PlaySessions _sessions;
     private readonly UnfinishedInstalls _unfinished;
+    private readonly GameSetup _setup;
     private readonly string _installRoot;
     private readonly List<GameTileViewModel> _allGames = [];
     private readonly RunnerPreferences _runnerPreferences = new();
@@ -105,6 +107,7 @@ public partial class LibraryViewModel : ViewModelBase
         SaveSyncService saveSync,
         PlaytimeReporter playtime,
         UnfinishedInstalls unfinished,
+        GameSetup setup,
         CatalogClient catalog,
         LocalGameState gameState,
         BoxArtIndex boxArt,
@@ -123,7 +126,8 @@ public partial class LibraryViewModel : ViewModelBase
         _tokens = tokens;
         _manifests = manifests;
         _unfinished = unfinished;
-        _installs = new InstallJobs(downloads, unfinished);
+        _setup = setup;
+        _installs = new InstallJobs(downloads, unfinished, setup);
         _cloudSaves = new CloudSaves(saveSync);
         _sessions = new PlaySessions(playtime, _cloudSaves);
         _sessions.Ended += (_, productId) => _ = RefreshStatsAfterPlayAsync(productId);
@@ -394,8 +398,8 @@ public partial class LibraryViewModel : ViewModelBase
         Detail?.StopSlideshow();
         Detail?.Detach();
         var detail = new GameDetailViewModel(
-            value, _manifests, _installs, _cloudSaves, _sessions, _unfinished, _installRoot, owned, _embed, _covers, _stats, _tokens, _runnerPreferences,
-            _catalog, _gameState, _galaxy);
+            value, _manifests, _installs, _cloudSaves, _sessions, _unfinished, _setup, _installRoot, owned, _embed, _covers, _stats, _tokens,
+            _runnerPreferences, _catalog, _gameState, _galaxy);
 
         // Closed directly rather than through the selection, which may already be empty — the game
         // can drop out of the grid while its page is open (installing it under "Not installed").

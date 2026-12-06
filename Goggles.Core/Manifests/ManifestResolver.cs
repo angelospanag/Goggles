@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Goggles.Core.Api;
 using Goggles.Core.Api.ContentSystem;
@@ -88,8 +89,9 @@ public sealed class ManifestResolver
                 var file = Flatten(item, depotProductId);
 
                 // Depots can overlap; the first depot to claim a path owns it, so a later one
-                // cannot silently overwrite a file another already accounted for.
-                if (file is not null && seen.Add(file.Path))
+                // cannot silently overwrite a file another already accounted for. Support files live
+                // in a directory of their own, so their paths never collide with the game's.
+                if (file is not null && seen.Add((file.IsSupport ? "support:" : "") + file.Path))
                 {
                     files.Add(file);
                 }
@@ -164,9 +166,17 @@ public sealed class ManifestResolver
             offset += chunk.Size;
         }
 
+        // Support files are kept per product, as Galaxy and gogdl keep them: a build's DLC can ship
+        // its own, and each product's script sees only its own as {supportDir}.
+        var relative = ToRelativePath(path);
+        if (item.Flags.Contains("support", StringComparer.OrdinalIgnoreCase))
+        {
+            relative = Path.Combine(productId.ToString(CultureInfo.InvariantCulture), relative);
+        }
+
         return new ResolvedFile
         {
-            Path = ToRelativePath(path),
+            Path = relative,
             ProductId = productId,
             Sha256 = item.Sha256,
             Flags = item.Flags,

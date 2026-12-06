@@ -22,6 +22,7 @@ dotnet run --project Goggles.Cli -- details <productId> [--extra <n> --out <dir>
 dotnet run --project Goggles.Cli -- galaxy-service --capture ./galaxy   # sign a game in and log what it asks Galaxy for
 dotnet run --project Goggles.Cli -- saves <productId> --os osx [--download]   # where saves live; what the cloud holds
 dotnet run --project Goggles.Cli -- saves <productId> --os osx --sync [--keep local|cloud]   # a real sync
+dotnet run --project Goggles.Cli -- setup <productId> [--dry-run] [--force]   # apply a Windows build's install script
 ```
 
 **CI** (`.github/workflows/ci.yml`) runs on every PR and push to `main`: build and test on Linux, macOS
@@ -71,6 +72,8 @@ Goggles.Core/     all logic; no UI dependency
   Diagnostics/      ResponseDumpHandler — credential-redacting response dumps
   Galaxy/           CommunicationService — stands in for Galaxy's local service (achievements)
   Saves/            SaveSyncService — cloud saves: SaveLocationResolver, SaveSyncPlanner, SaveSyncRecord
+  Setup/            GameSetup — Windows builds' install scripts (goggame-{id}.script): GameScript,
+                    RegistryFile, IniFile, ScriptPaths, IWindowsEnvironment (Wine or Windows), SetupRecord
 Goggles.Cli/      dev harness for exercising Core against live GOG
 Goggles.Core.Tests/
 ```
@@ -235,9 +238,10 @@ from the CLI — confirmed live for Absolute Drift on macOS. Windows builds unde
 saves inside their bottle or prefix; the mapping is confirmed against a real bottle, a full play
 session is not yet.
 
-Not built yet: install execution (dependencies/redistributables are listed but not
-run), achievements for Windows builds under CrossOver/Wine, creating bottles or managing Wine builds,
-Proton.
+Windows builds' install scripts run before Play, in the game's bottle — Hercules starts because of
+it (see Install scripts below). Not built yet: dependencies/redistributables (listed but not
+installed), generation 1 builds, achievements for Windows builds under CrossOver/Wine, creating
+bottles or managing Wine builds, Proton.
 
 ### Launching (captured, not documented)
 
@@ -529,6 +533,54 @@ download (and an update's file removal) completes, by the desktop app and the CL
 unfinished install is not installed — no Play, Install resumes it, the CLI's `play` refuses it.
 Installs made before the record existed are not covered. Confirmed by interrupting a Hercules
 download and giving it a readable marker over a still-empty `hercules.exe`.
+
+### Install scripts and support files (captured, not documented)
+
+Many Windows builds — about half in a survey of real builds — ship `goggame-{productId}.script` at the
+install root: what Galaxy does after copying files. Some games will not start without it: Disney's
+Hercules says "Hercules is not installed. Run SETUP from the CD." until the script's registry keys
+exist. Heroic runs GOG's own `scriptinterpreter.exe` (from the redistributables) inside the prefix;
+Goggles interprets the script itself (`Setup/`).
+
+The shape: `{productId, actions[]}`, each action `{name, languages[], osBitness[]?, install?,
+uninstall?}` and each step `{action, arguments}`. Every action seen in the survey:
+
+| Action | What it does |
+|---|---|
+| `setRegistry` | `root` (`HKLM`/`HKEY_LOCAL_MACHINE`, `HKCU`/…), `subkey` (`\` or `/`), `valueName` (absent = key only, `""` = default), `valueType` (`string`, `dword`, `binary`, any case), `valueData`, `deleteSubkeys` |
+| `delRegistry` | deletes a key; mostly on uninstall |
+| `setIni` | `filename`, `section`, `keyName`, `keyValue`, `utf8` |
+| `supportData` | copies `source` (file or folder) to `target`, `overwrite`; no `source` just creates the folder |
+| `deleteData` | deletes a file |
+| `savePath` | informational: where saves go |
+| `Execute` | `executable`, `argument`, `workingDir`, `runAsAdmin`; a bare name is a support file (`galaxy_<game>_2.x.exe`) or the game's (`directplay.cmd`, `firewall.cmd`) |
+| `installSDB` | a Windows compatibility database; Wine has none, so it is skipped there |
+
+`conditions` (`onlyOnce`, `onLanguageChange`, `onVersionChange`) arrive as a list or as `""`, and
+GOG once wrote `ValueData` for `valueData`. Placeholders: `{app}`, `{supportDir}` (once `%SUPPORT%`),
+`{productID}`, `{userdocs}`, `{userappdata}`, `{localappdata}`; `{userdocs}/../Saved Games` is real,
+so paths may climb but must end inside the install, the support directory or the Windows profile.
+Braces with digits are GUIDs, not placeholders. Dwords are decimal or `$`-prefixed hex. Some binary
+values are base64 of raw bytes; others (Hercules') of Latin-1 written out as UTF-8 — `RegistryFile`
+tells them apart, an inference not yet checked against what Galaxy writes.
+
+**How Goggles applies it** (`GameSetup`): before Play, for a Windows build, in the environment it is
+about to run in — `WineEnvironment` over the game's runner, or `NativeWindowsEnvironment` (untested
+on Windows). It runs when the installed build, the language or the environment differs from the last
+run in `setup/{productId}.json` (`SetupRecord`), and each entry follows its conditions. Registry steps
+are batched into one `.reg` file and imported with `reg import /reg:32`: GOG's interpreter is 32-bit,
+so on 64-bit Windows its `HKLM\Software` keys land in `WOW6432Node`, where the games read them —
+confirmed in a CrossOver bottle. A failed file or registry step leaves the setup incomplete, so the
+next Play retries; a failed helper (`firewall.cmd` under Wine) is reported but not retried. An action
+Goggles does not know is skipped and reported. Each run is logged to `logs/{productId}-setup.log`.
+Uninstall runs the `uninstall` steps first, then deletes the support files and the record.
+
+**Support files** are depot files flagged `support`. They are not part of the install: as in gogdl,
+they go to a support directory per product, `<app data>/Goggles/support/{baseProductId}/{productId}/`,
+which is the script's `{supportDir}`; `supportData` copies them into place (`app/lure.ini` →
+`{app}/lure.ini` for Lure of the Temptress). `DownloadEngine` needs that directory for any build
+that has them, and `BuildDiff` ignores them. Installs made before this put them inside the game
+folder at their depot paths (`app/…`, `galaxy_*.exe`) — harmless, and not cleaned up.
 
 ### Uninstalling
 

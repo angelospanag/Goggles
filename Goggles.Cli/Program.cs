@@ -15,6 +15,7 @@ using Goggles.Core.Launching;
 using Goggles.Core.Library;
 using Goggles.Core.Manifests;
 using Goggles.Core.Saves;
+using Goggles.Core.Setup;
 
 var arguments = args.ToList();
 var dumpDirectory = TakeOption(arguments, "--dump");
@@ -38,6 +39,7 @@ var downloadSaves = TakeFlag(arguments, "--download");
 var uploadSaves = TakeFlag(arguments, "--upload");
 var syncSaves = TakeFlag(arguments, "--sync");
 var keepSide = TakeOption(arguments, "--keep");
+var forceSetup = TakeFlag(arguments, "--force");
 var parallelChunks = int.TryParse(TakeOption(arguments, "--parallel"), out var parsed) ? parsed : 4;
 var command = arguments.FirstOrDefault();
 var argument = arguments.Skip(1).FirstOrDefault();
@@ -92,7 +94,10 @@ try
             return await UpdateAsync();
 
         case "uninstall":
-            return UninstallGame();
+            return await UninstallGameAsync();
+
+        case "setup":
+            return await SetupAsync();
 
         case "galaxy-service":
             return await GalaxyServiceAsync();
@@ -567,7 +572,8 @@ async Task<int> DownloadAsync()
 
     // The same record the desktop app keeps: until this completes, the folder is not an install.
     clients.UnfinishedInstalls.Mark(productId, destination);
-    var report = await clients.Downloads.DownloadAsync(build, destination, new Progress<DownloadProgress>(Render));
+    var report = await clients.Downloads.DownloadAsync(
+        build, destination, new Progress<DownloadProgress>(Render), supportDirectory: clients.Setup.SupportDirectoryFor(productId));
     clients.UnfinishedInstalls.Clear(productId);
 
     Console.WriteLine();
@@ -670,7 +676,7 @@ async Task<int> UpdateAsync()
     }
 
     clients.UnfinishedInstalls.Mark(productId, installed.InstallPath);
-    var report = await clients.Downloads.DownloadAsync(next, installed.InstallPath);
+    var report = await clients.Downloads.DownloadAsync(next, installed.InstallPath, supportDirectory: clients.Setup.SupportDirectoryFor(productId));
     var removed = current is null ? 0 : GameUpdater.RemoveFiles(installed.InstallPath, BuildDiff.Compare(current, next).Removed);
     clients.UnfinishedInstalls.Clear(productId);
     Console.WriteLine(
@@ -728,7 +734,7 @@ async Task<int> PlayAsync()
     return 0;
 }
 
-int UninstallGame()
+async Task<int> UninstallGameAsync()
 {
     if (!long.TryParse(argument, out var productId))
     {
@@ -756,6 +762,10 @@ int UninstallGame()
 
     try
     {
+        // The script's uninstall steps first, in the bottle the desktop app would use; they read the install.
+        await new GameSetup(new SetupRecord()).UninstallAsync(
+            productId, install.InstallPath, requestedLanguage, GameSetup.EnvironmentFor(operatingSystem, ChooseRunner(productId)), Console.Out);
+
         var result = new GameUninstaller().Uninstall(root, install.InstallPath, productId);
         Console.WriteLine(result.Removed
             ? $"Removed {result.Path} — freed {Bytes(result.BytesFreed)}."
@@ -769,6 +779,70 @@ int UninstallGame()
         return 1;
     }
 }
+
+/// <summary>Applies an installed Windows build's install scripts, as the desktop app does before Play.</summary>
+async Task<int> SetupAsync()
+{
+    if (!long.TryParse(argument, out var productId))
+    {
+        Console.Error.WriteLine("Usage: setup <productId> [--dry-run] [--force] [--lang <tag>] [--library <dir>]");
+        return 2;
+    }
+
+    if (new GameLibrary(LibraryRoot()).Find(productId) is not { } install)
+    {
+        Console.Error.WriteLine($"No install of {productId} found under {LibraryRoot()}.");
+        return 1;
+    }
+
+    var scripts = await GameSetup.LoadScriptsAsync(install.InstallPath, productId);
+    if (scripts.Count == 0)
+    {
+        Console.WriteLine("No install script: nothing to set up.");
+        return 0;
+    }
+
+    if (dryRun)
+    {
+        foreach (var script in scripts)
+        {
+            Console.WriteLine($"goggame-{script.ProductId}.script");
+            foreach (var entry in script.Entries)
+            {
+                Console.WriteLine($"  {entry.Name,-32} {entry.Install?.ToString() ?? "-"}");
+                if (entry.Uninstall is { } uninstall)
+                {
+                    Console.WriteLine($"  {"",-32} uninstall: {uninstall}");
+                }
+            }
+        }
+
+        return 0;
+    }
+
+    var runner = ChooseRunner(productId);
+    if (GameSetup.EnvironmentFor("windows", runner) is not { } environment)
+    {
+        Console.Error.WriteLine("No Windows to set it up in: install CrossOver or Wine.");
+        return 2;
+    }
+
+    var record = new SetupRecord();
+    if (forceSetup)
+    {
+        record.Forget(productId);
+    }
+
+    var report = await new GameSetup(record).InstallAsync(productId, install.InstallPath, requestedLanguage, environment, Console.Out);
+    Console.WriteLine(!report.Ran
+        ? "Already set up in this environment (--force runs it again)."
+        : $"{report.Applied} step(s) applied, {report.Problems.Count} problem(s).");
+    return report.Problems.Count == 0 ? 0 : 1;
+}
+
+/// <summary>The runner the desktop app would use for a Windows build here; null on Windows itself.</summary>
+WindowsRunner? ChooseRunner(long productId) =>
+    OperatingSystem.IsWindows() ? null : new RunnerPreferences().Choose(productId, WindowsRunnerDiscovery.Find());
 
 string LibraryRoot() => libraryRoot ?? Path.Combine(
     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -1248,6 +1322,8 @@ void PrintUsage()
           update <id>        Update an installed game to the newest build on its branch
                              (--dry-run shows what would change)
           uninstall <id>     Delete an installed game (dry run unless --yes)
+          setup <id>         Apply an installed Windows build's install script in the game's bottle;
+                             --dry-run lists its steps, --force runs them again
           details <id>       Print a game's account details (extras, owned DLC, links);
                              --extra <n> downloads extra n into --out instead
           stats <id>         Print achievement/playtime stats, plus the raw sessions response body

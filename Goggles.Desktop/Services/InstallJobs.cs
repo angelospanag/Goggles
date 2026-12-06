@@ -5,6 +5,7 @@ using Goggles.Core.Api.Auth;
 using Goggles.Core.Downloads;
 using Goggles.Core.Installs;
 using Goggles.Core.Manifests;
+using Goggles.Core.Setup;
 using Goggles.Desktop.ViewModels;
 
 namespace Goggles.Desktop.Services;
@@ -14,7 +15,7 @@ namespace Goggles.Desktop.Services;
 /// page, because a page is thrown away when the user goes back to the grid and the download must
 /// carry on without it; reopening the page attaches to the running job.
 /// </summary>
-public sealed class InstallJobs(DownloadEngine downloads, UnfinishedInstalls unfinished)
+public sealed class InstallJobs(DownloadEngine downloads, UnfinishedInstalls unfinished, GameSetup setup)
 {
     private readonly Dictionary<long, InstallJob> _running = [];
 
@@ -65,7 +66,8 @@ public sealed class InstallJobs(DownloadEngine downloads, UnfinishedInstalls unf
                 build,
                 installPath,
                 new Progress<DownloadProgress>(job.OnProgress),
-                job.CancellationToken);
+                job.CancellationToken,
+                setup.SupportDirectoryFor(job.ProductId));
 
             var removed = GameUpdater.RemoveFiles(installPath, removeAfter);
             unfinished.Clear(job.ProductId);
