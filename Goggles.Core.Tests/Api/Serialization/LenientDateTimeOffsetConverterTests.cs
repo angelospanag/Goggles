@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Goggles.Core.Api;
 using Goggles.Core.Api.ContentSystem;
 
 namespace Goggles.Core.Tests.Api.Serialization;
@@ -33,7 +33,7 @@ public class LenientDateTimeOffsetConverterTests
     [Fact]
     public async Task A_non_string_token_is_an_error()
     {
-        await Assert.ThrowsAsync<JsonException>(() => ReadDatePublishedAsync("12345"));
+        await Assert.ThrowsAsync<GogApiException>(() => ReadDatePublishedAsync("12345"));
     }
 
     private static async Task<DateTimeOffset?> ReadDatePublishedAsync(string published)
