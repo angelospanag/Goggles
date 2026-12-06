@@ -72,7 +72,7 @@ public partial class LibraryViewModel : ViewModelBase
     public partial int InstalledCount { get; set; }
 
     [ObservableProperty]
-    public partial LibrarySort Sort { get; set; } = LibrarySort.Title;
+    public partial LibrarySort Sort { get; set; } = LibrarySort.RecentlyPlayed;
 
     [ObservableProperty]
     public partial LibraryLayout Layout { get; set; } = LibraryLayout.Grid;
