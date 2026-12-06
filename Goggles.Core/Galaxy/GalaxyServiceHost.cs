@@ -116,6 +116,13 @@ public sealed class GalaxyServiceHost : IAsyncDisposable
     }
 
     /// <summary>
+    /// Waits, for at most <paramref name="timeout"/>, for achievement and stat changes on their way
+    /// to GOG. Returns at once when the service is not running.
+    /// </summary>
+    public Task WaitForPendingChangesAsync(TimeSpan timeout, CancellationToken cancellationToken = default) =>
+        _handler is { } handler ? handler.WaitForSyncsAsync(timeout, cancellationToken) : Task.CompletedTask;
+
+    /// <summary>
     /// Stops answering games, letting changes already on their way to GOG finish briefly. Call on
     /// sign-out: the handler remembers who is signed in, and the next account must not inherit that.
     /// </summary>

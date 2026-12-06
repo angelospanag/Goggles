@@ -110,6 +110,22 @@ public sealed class CommunicationHandler : IAsyncDisposable
     }
 
     /// <summary>
+    /// Waits, for at most <paramref name="timeout"/>, for the changes being sent to GOG right now —
+    /// such as those a game left pending when it disconnected — so that reading achievements back
+    /// afterwards sees them. Never throws on a timeout: what is still pending is sent later anyway.
+    /// </summary>
+    public async Task WaitForSyncsAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await Task.WhenAll(_syncs.Keys).WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+        }
+    }
+
+    /// <summary>
     /// Waits briefly for changes still being sent to GOG. Dispose after the service, so no new ones
     /// start; anything not sent by then is still pending in its ledger and goes next time.
     /// </summary>

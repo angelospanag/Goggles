@@ -1199,6 +1199,10 @@ public partial class GameDetailViewModel : ViewModelBase
     private static string NormalizeImageUrl(string image) =>
         image.StartsWith("//", StringComparison.Ordinal) ? $"https:{image}" : image;
 
+    /// <summary>Re-reads achievements and play time, after the game has been played and the cache
+    /// invalidated.</summary>
+    public void RefreshActivity() => _ = LoadActivityAsync();
+
     /// <summary>
     /// Fetches the achievement-unlock activity feed. Independent of <see cref="LoadDetailsAsync"/> —
     /// see its remarks for why the catch-all here is deliberate too.
@@ -1216,6 +1220,10 @@ public partial class GameDetailViewModel : ViewModelBase
 
             var stats = await _stats.GetStatsAsync(Tile.Id, parsedUserId);
             TimePlayed = stats.HasPlaytime ? FormatPlaytime(stats.PlaytimeMinutes) : null;
+
+            // Empty on first load; on a refresh, cleared only now so the page is never blank while it waits.
+            ActivityGroups.Clear();
+            AllAchievements.Clear();
             await BuildActivityGroupsAsync(stats.UnlockedAchievements);
             HasActivity = ActivityGroups.Count > 0;
 
