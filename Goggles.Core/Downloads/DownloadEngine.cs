@@ -30,19 +30,30 @@ public sealed class DownloadEngine
     /// <param name="destinationDirectory">Where the game's files go. Created if missing.</param>
     /// <param name="progress">Optional progress sink, called as each chunk settles.</param>
     /// <param name="cancellationToken">Cancels the download; partial files are left for resume.</param>
+    /// <param name="supportDirectory">
+    /// Where <see cref="ResolvedFile.IsSupport"/> files go — <see cref="Setup.GameSetup.SupportDirectoryFor"/>.
+    /// Required when the build has any.
+    /// </param>
     public async Task<DownloadReport> DownloadAsync(
         ResolvedBuild build,
         string destinationDirectory,
         IProgress<DownloadProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? supportDirectory = null)
     {
+        if (supportDirectory is null && build.Files.Any(file => file.IsSupport))
+        {
+            throw new ArgumentException("The build has support files, so it needs a support directory.", nameof(supportDirectory));
+        }
+
         var stopwatch = Stopwatch.StartNew();
         Directory.CreateDirectory(destinationDirectory);
+        string Target(ResolvedFile file) => Path.Combine(file.IsSupport ? supportDirectory! : destinationDirectory, file.Path);
 
         // Which files were already on disk decides whether resume has anything to check: a file we
         // create ourselves is all zeroes, and hashing it would be wasted work.
-        var resumable = _options.Resume ? ExistingFiles(build, destinationDirectory) : [];
-        PrepareFiles(build, destinationDirectory);
+        var resumable = _options.Resume ? ExistingFiles(build, Target) : [];
+        PrepareFiles(build, Target);
 
         var state = new ProgressState(build.TotalSize, build.TotalChunks);
         var work = build.Files.SelectMany(file => file.Chunks.Select(chunk => (File: file, Chunk: chunk)));
@@ -56,8 +67,8 @@ public sealed class DownloadEngine
             },
             async (item, token) =>
             {
-                var path = Path.Combine(destinationDirectory, item.File.Path);
-                var skipped = resumable.Contains(item.File.Path) &&
+                var path = Target(item.File);
+                var skipped = resumable.Contains(path) &&
                               await ChunkIsIntactAsync(path, item.Chunk, token).ConfigureAwait(false);
 
                 if (!skipped)
@@ -73,10 +84,10 @@ public sealed class DownloadEngine
 
         if (_options.VerifyFileHashes)
         {
-            await VerifyFilesAsync(build, destinationDirectory, cancellationToken).ConfigureAwait(false);
+            await VerifyFilesAsync(build, Target, cancellationToken).ConfigureAwait(false);
         }
 
-        ApplyExecutableFlags(build, destinationDirectory);
+        ApplyExecutableFlags(build, Target);
         stopwatch.Stop();
 
         return new DownloadReport
@@ -89,18 +100,18 @@ public sealed class DownloadEngine
         };
     }
 
-    private static HashSet<string> ExistingFiles(ResolvedBuild build, string destination) =>
+    private static HashSet<string> ExistingFiles(ResolvedBuild build, Func<ResolvedFile, string> target) =>
         build.Files
-            .Where(file => File.Exists(Path.Combine(destination, file.Path)))
-            .Select(file => file.Path)
+            .Select(target)
+            .Where(File.Exists)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Creates directories and sizes each file up front, so writes never have to extend one.</summary>
-    private static void PrepareFiles(ResolvedBuild build, string destination)
+    private static void PrepareFiles(ResolvedBuild build, Func<ResolvedFile, string> target)
     {
         foreach (var file in build.Files)
         {
-            var path = Path.Combine(destination, file.Path);
+            var path = target(file);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
             using var handle = File.OpenHandle(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
@@ -243,12 +254,12 @@ public sealed class DownloadEngine
 
     private static async Task VerifyFilesAsync(
         ResolvedBuild build,
-        string destination,
+        Func<ResolvedFile, string> target,
         CancellationToken cancellationToken)
     {
         foreach (var file in build.Files.Where(file => file.Sha256 is { Length: > 0 }))
         {
-            var path = Path.Combine(destination, file.Path);
+            var path = target(file);
 
             await using var stream = File.OpenRead(path);
             var actual = Convert.ToHexStringLower(
@@ -262,7 +273,7 @@ public sealed class DownloadEngine
         }
     }
 
-    private static void ApplyExecutableFlags(ResolvedBuild build, string destination)
+    private static void ApplyExecutableFlags(ResolvedBuild build, Func<ResolvedFile, string> target)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -271,7 +282,7 @@ public sealed class DownloadEngine
 
         foreach (var file in build.Files.Where(file => file.IsExecutable))
         {
-            var path = Path.Combine(destination, file.Path);
+            var path = target(file);
             File.SetUnixFileMode(path, File.GetUnixFileMode(path) | UnixFileMode.UserExecute);
         }
     }

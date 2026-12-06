@@ -20,6 +20,16 @@ public class BuildDiffTests
     }
 
     [Fact]
+    public void Support_files_are_never_removed_as_if_they_were_in_the_install()
+    {
+        var support = File("1/app/lure.ini", "s") with { Flags = ["support"] };
+
+        var diff = BuildDiff.Compare(Build(File("game.exe", "g"), support), Build(File("game.exe", "g")));
+
+        Assert.Empty(diff.Removed);
+    }
+
+    [Fact]
     public void A_path_that_only_changed_case_is_the_same_file()
     {
         var diff = BuildDiff.Compare(Build(File("Data/Level1.dat", "x")), Build(File("data/level1.dat", "x")));

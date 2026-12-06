@@ -74,6 +74,18 @@ public class WindowsRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Joined_command_lines_split_back_into_the_same_arguments()
+    {
+        string[][] cases =
+        [
+            ["import", @"Z:\tmp\a b.reg", "/reg:32"],
+            ["", "a\"b", @"C:\dir\", "x\\\\\"y"],
+        ];
+
+        Assert.All(cases, arguments => Assert.Equal(arguments, WindowsCommandLine.Split(WindowsCommandLine.Join(arguments))));
+    }
+
+    [Fact]
     public void A_runner_that_is_no_longer_installed_cannot_launch()
     {
         var executable = Path.Combine(_directory, "Game.exe");

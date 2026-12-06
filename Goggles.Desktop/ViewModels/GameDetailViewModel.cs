@@ -19,6 +19,7 @@ using Goggles.Core.Launching;
 using Goggles.Core.Library;
 using Goggles.Core.Manifests;
 using Goggles.Core.Saves;
+using Goggles.Core.Setup;
 using Goggles.Desktop.Services;
 
 namespace Goggles.Desktop.ViewModels;
@@ -43,6 +44,7 @@ public partial class GameDetailViewModel : ViewModelBase
     private readonly CloudSaves _cloudSaves;
     private readonly PlaySessions _sessions;
     private readonly UnfinishedInstalls _unfinished;
+    private readonly GameSetup _setup;
     private readonly string _installRoot;
     private readonly EmbedClient _embed;
     private readonly CoverImageCache _covers;
@@ -129,6 +131,7 @@ public partial class GameDetailViewModel : ViewModelBase
         CloudSaves cloudSaves,
         PlaySessions sessions,
         UnfinishedInstalls unfinished,
+        GameSetup setup,
         string installRoot,
         IReadOnlySet<long> ownedProductIds,
         EmbedClient embed,
@@ -150,6 +153,7 @@ public partial class GameDetailViewModel : ViewModelBase
         _cloudSaves = cloudSaves;
         _sessions = sessions;
         _unfinished = unfinished;
+        _setup = setup;
         Saves = cloudSaves.For(tile.Id);
 
         // Opening the page of a game that is still downloading picks the download back up.
@@ -508,6 +512,12 @@ public partial class GameDetailViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool HasLog { get; set; }
+
+    /// <summary>What the last setup in a bottle did, step by step; replaced each time setup runs.</summary>
+    public string SetupLogPath => Path.ChangeExtension(LogPath, null) + "-setup.log";
+
+    /// <summary>The language builds are resolved for, and so the one scripts are applied for.</summary>
+    private static readonly string Language = new ResolveOptions().Language;
 
     [RelayCommand]
     private void OpenLog()
@@ -938,6 +948,8 @@ public partial class GameDetailViewModel : ViewModelBase
             // Bring the cloud's saves down first. A conflict stops here: the game would overwrite one
             // side or the other, so the user chooses before it runs. A sync that fails (offline, say)
             // does not stop the game — Galaxy lets it run too.
+            await SetUpAsync(runner);
+
             var saves = SaveRequest();
             if (saves is not null && !await _cloudSaves.SyncAsync(Tile.Id, saves) && Saves.HasConflict)
             {
@@ -969,6 +981,38 @@ public partial class GameDetailViewModel : ViewModelBase
                                               or System.ComponentModel.Win32Exception)
         {
             Error = $"Could not start the game: {exception.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Applies a Windows build's install script in the environment it is about to run in, the first
+    /// time and after an update or a change of bottle. Problems are shown but do not stop the game:
+    /// most scripts only tidy up, and the log says which step failed.
+    /// </summary>
+    private async Task SetUpAsync(WindowsRunner? runner)
+    {
+        if (InstallPath is not { } installPath || GameSetup.EnvironmentFor(TargetOs, runner) is not { } environment)
+        {
+            return;
+        }
+
+        var log = TextWriter.Synchronized(new StringWriter());
+        try
+        {
+            var report = await Task.Run(() => _setup.InstallAsync(Tile.Id, installPath, Language, environment, log));
+            if (!report.Ran)
+            {
+                return;
+            }
+
+            await File.WriteAllTextAsync(SetupLogPath, log.ToString());
+            ProgressText = report.Problems.Count == 0
+                ? $"Set up in {runner?.DisplayName ?? "Windows"}"
+                : $"Set up, but {report.Problems.Count} step(s) did not work. See {SetupLogPath}";
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Error = $"Could not set up the game: {exception.Message}";
         }
     }
 
@@ -1051,6 +1095,18 @@ public partial class GameDetailViewModel : ViewModelBase
 
         try
         {
+            // The script's uninstall steps read the install, so they go first. They never hold the
+            // uninstall back: a bottle that has gone, say, only leaves its registry keys behind.
+            var installPath = InstallPath;
+            var environment = GameSetup.EnvironmentFor(TargetOs, NeedsRunner ? SelectedRunner : null);
+            try
+            {
+                await Task.Run(() => _setup.UninstallAsync(Tile.Id, installPath, Language, environment));
+            }
+            catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+            }
+
             var result = await Task.Run(
                 () => new GameUninstaller().Uninstall(_installRoot, InstallPath, Tile.Id));
             _unfinished.Clear(Tile.Id);

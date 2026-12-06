@@ -30,7 +30,10 @@ public sealed record DepotItem
     /// <summary>Whole-file checksum. Absent on some entries.</summary>
     public string? Sha256 { get; init; }
 
-    /// <summary>Observed: <c>executable</c>, <c>support</c>, <c>hidden</c>.</summary>
+    /// <summary>
+    /// Observed: <c>executable</c>, <c>support</c> (belongs in the support directory, not the install),
+    /// <c>hidden</c>.
+    /// </summary>
     public IReadOnlyList<string> Flags { get; init; } = [];
 
     public IReadOnlyList<DepotChunk> Chunks { get; init; } = [];

@@ -39,6 +39,9 @@ public abstract record WindowsRunner
     /// </summary>
     public abstract string? UserProfile { get; }
 
+    /// <summary>The Wine prefix the runner uses — a CrossOver bottle's folder — or null when not known.</summary>
+    public abstract string? PrefixPath { get; }
+
     /// <summary>
     /// <c>drive_c/users/{user}</c> in <paramref name="prefix"/>. When the prefix already has users,
     /// the expected one is taken if present, otherwise the only one there; a prefix not created yet
@@ -102,6 +105,8 @@ public sealed record CrossOverRunner : WindowsRunner
     /// <summary>CrossOver runs every bottle as the Windows user <c>crossover</c> (seen in CrossOver 26.2).</summary>
     public override string? UserProfile => FindUserProfile(BottlePath, "crossover");
 
+    public override string? PrefixPath => BottlePath;
+
     public override string DisplayName => $"CrossOver ({Bottle})";
 
     public override string Executable =>
@@ -143,6 +148,8 @@ public sealed record WineRunner : WindowsRunner
     /// <summary>Wine names the Windows user after the one running it.</summary>
     public override string? UserProfile => FindUserProfile(Prefix, Environment.UserName);
 
+    public override string? PrefixPath => Prefix;
+
     public override string DisplayName => $"Wine ({WineBinary})";
 
     public override string Executable => WineBinary;
@@ -179,6 +186,35 @@ public sealed record WineRunner : WindowsRunner
 /// </remarks>
 public static class WindowsCommandLine
 {
+    /// <summary>Quotes <paramref name="arguments"/> into one command line that <see cref="Split"/> reverses.</summary>
+    public static string Join(IEnumerable<string> arguments) => string.Join(' ', arguments.Select(Quote));
+
+    private static string Quote(string argument)
+    {
+        if (argument.Length > 0 && !argument.Any(c => char.IsWhiteSpace(c) || c == '"'))
+        {
+            return argument;
+        }
+
+        var quoted = new StringBuilder("\"");
+        var backslashes = 0;
+        foreach (var c in argument)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+                continue;
+            }
+
+            // Backslashes are literal unless a quote follows, so only those get doubled.
+            quoted.Append('\\', c == '"' ? backslashes * 2 + 1 : backslashes).Append(c);
+            backslashes = 0;
+        }
+
+        // The closing quote follows too, so trailing backslashes are doubled.
+        return quoted.Append('\\', backslashes * 2).Append('"').ToString();
+    }
+
     public static IReadOnlyList<string> Split(string commandLine)
     {
         var arguments = new List<string>();

@@ -108,6 +108,9 @@ public sealed class GogSession : IDisposable
     /// <summary>Installs that started and never completed, so they do not count as installed.</summary>
     public UnfinishedInstalls UnfinishedInstalls { get; } = new();
 
+    /// <summary>Applies Windows builds' install scripts, and says where their support files go.</summary>
+    public Setup.GameSetup Setup { get; } = new(new Setup.SetupRecord());
+
     /// <summary>gameplay.gog.com as games see it, for the Galaxy Communication Service.</summary>
     public GalaxyGameplayClient GalaxyGameplay { get; }
 

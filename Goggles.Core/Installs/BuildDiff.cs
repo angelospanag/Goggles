@@ -31,12 +31,14 @@ public sealed record BuildDiff
     {
         // Paths compare as the resolver de-duplicates them: case-insensitively, since Windows builds
         // are case-insensitive and macOS installs usually are too.
-        var old = installed.Files.ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
+        // Support files are outside the install directory, so Removed (relative to it) cannot name
+        // them; they are left for uninstall, which deletes the whole support directory.
+        var old = installed.Files.Where(file => !file.IsSupport).ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
         var added = new List<ResolvedFile>();
         var changed = new List<ResolvedFile>();
         var unchanged = 0;
 
-        foreach (var file in next.Files)
+        foreach (var file in next.Files.Where(file => !file.IsSupport))
         {
             if (!old.Remove(file.Path, out var previous))
             {
