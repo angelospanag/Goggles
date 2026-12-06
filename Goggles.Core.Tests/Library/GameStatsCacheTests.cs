@@ -62,6 +62,27 @@ public class GameStatsCacheTests
     }
 
     [Fact]
+    public async Task Invalidate_makes_the_next_ask_fetch_that_product_only()
+    {
+        var handler = new StubHttpMessageHandler((request, _) =>
+            request.RequestUri!.AbsolutePath.EndsWith("achievements", StringComparison.Ordinal)
+                ? StubHttpMessageHandler.Json("""{"total_count":0,"items":[]}""")
+                : StubHttpMessageHandler.Json("""{"time_sum": 120}"""));
+
+        using var cache = CreateCache(handler);
+
+        await cache.GetStatsAsync(1, 2, TestContext.Current.CancellationToken);
+        await cache.GetStatsAsync(7, 2, TestContext.Current.CancellationToken);
+        Assert.Equal(4, handler.CallCount);
+
+        cache.Invalidate(1);
+        await cache.GetStatsAsync(1, 2, TestContext.Current.CancellationToken);
+        await cache.GetStatsAsync(7, 2, TestContext.Current.CancellationToken);
+
+        Assert.Equal(6, handler.CallCount);
+    }
+
+    [Fact]
     public async Task GetStatsAsync_does_not_share_a_cached_entry_between_users()
     {
         var handler = new StubHttpMessageHandler((request, _) =>

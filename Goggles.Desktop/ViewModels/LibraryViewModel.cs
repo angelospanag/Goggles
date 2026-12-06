@@ -126,6 +126,7 @@ public partial class LibraryViewModel : ViewModelBase
         _installs = new InstallJobs(downloads, unfinished);
         _cloudSaves = new CloudSaves(saveSync);
         _sessions = new PlaySessions(playtime, _cloudSaves);
+        _sessions.Ended += (_, productId) => _ = RefreshStatsAfterPlayAsync(productId);
 
         // Sessions played offline, or that GOG did not take last time, go out now.
         _ = FlushPlaytimeAsync(playtime);
@@ -577,6 +578,31 @@ public partial class LibraryViewModel : ViewModelBase
         foreach (var game in _allGames)
         {
             _ = LoadStatsAsync(game, _stats, parsedUserId, token);
+        }
+    }
+
+    /// <summary>
+    /// After a game exits, shows the achievements and play time it just earned rather than what the
+    /// stats cache held from before. Unlocks reach GOG in the background — the last of them when the
+    /// game disconnects — so this waits for those first, or GOG would answer with the old list.
+    /// </summary>
+    private async Task RefreshStatsAfterPlayAsync(long productId)
+    {
+        await _galaxy.WaitForPendingChangesAsync(TimeSpan.FromSeconds(10));
+        _stats.Invalidate(productId);
+
+        if (Detail is { } detail && detail.Tile.Id == productId)
+        {
+            detail.RefreshActivity();
+        }
+
+        if (Layout == LibraryLayout.List && FindGame(productId) is { } game)
+        {
+            var tokens = await _tokens.LoadAsync();
+            if (tokens?.UserId is { } userId && long.TryParse(userId, out var parsedUserId))
+            {
+                await LoadStatsAsync(game, _stats, parsedUserId, CancellationToken.None);
+            }
         }
     }
 

@@ -71,6 +71,22 @@ public sealed class GameStatsCache : IDisposable
         }
     }
 
+    /// <summary>
+    /// Forgets <paramref name="productId"/>'s stats for every user, so the next ask fetches them. Call
+    /// when a game played through Goggles exits: that is when its achievements and play time change,
+    /// and Goggles knows it, so the screen need not wait out the TTL.
+    /// </summary>
+    public void Invalidate(long productId)
+    {
+        foreach (var key in _entries.Keys)
+        {
+            if (key.ProductId == productId)
+            {
+                _entries.TryRemove(key, out _);
+            }
+        }
+    }
+
     private async Task<(GameStats Stats, bool AnyFetched)> FetchAsync(
         long productId,
         long userId,
