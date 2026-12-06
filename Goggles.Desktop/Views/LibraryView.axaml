@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Goggles.Desktop.ViewModels"
              xmlns:controls="using:Goggles.Desktop.Controls"
+             xmlns:conv="using:Goggles.Desktop.Converters"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
@@ -21,6 +22,28 @@
         </Style>
         <Style Selector="Border.row:pointerover">
             <Setter Property="Background" Value="#14808080" />
+        </Style>
+
+        <!-- Flyout options: the current choice is drawn in the accent colour, so the
+             open menu says which filter, layout and sort are in effect. -->
+        <Style Selector="Button.option">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+        <Style Selector="Button.option.selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentButtonBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentButtonForeground}" />
+        </Style>
+        <Style Selector="Button.option.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentButtonBackgroundPointerOver}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentButtonForegroundPointerOver}" />
+        </Style>
+        <Style Selector="Button.option.selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentButtonBackgroundPressed}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentButtonForegroundPressed}" />
+        </Style>
+        <Style Selector="Button.option.selected">
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
     </UserControl.Styles>
 
@@ -75,12 +98,12 @@
                                 <StackPanel Spacing="4" MinWidth="180">
                                     <TextBlock Text="STATUS" FontSize="10" Opacity="0.5" Margin="4,0,0,4" />
                                     <Button Content="All"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                            Classes="option"
+                                            Classes.selected="{Binding Filter, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibraryFilter.All}}"
                                             Command="{Binding SetFilterCommand}"
                                             CommandParameter="{x:Static vm:LibraryFilter.All}" />
-                                    <Button HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                    <Button Classes="option"
+                                            Classes.selected="{Binding Filter, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibraryFilter.Installed}}"
                                             Command="{Binding SetFilterCommand}"
                                             CommandParameter="{x:Static vm:LibraryFilter.Installed}">
                                         <TextBlock>
@@ -88,8 +111,8 @@
                                             <Run Text="{Binding InstalledCount}" FontWeight="SemiBold" />
                                         </TextBlock>
                                     </Button>
-                                    <Button HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                    <Button Classes="option"
+                                            Classes.selected="{Binding Filter, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibraryFilter.NotInstalled}}"
                                             Command="{Binding SetFilterCommand}"
                                             CommandParameter="{x:Static vm:LibraryFilter.NotInstalled}">
                                         <TextBlock>
@@ -97,8 +120,8 @@
                                             <Run Text="{Binding NotInstalledCount}" FontWeight="SemiBold" />
                                         </TextBlock>
                                     </Button>
-                                    <Button HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                    <Button Classes="option"
+                                            Classes.selected="{Binding Filter, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibraryFilter.Playable}}"
                                             Command="{Binding SetFilterCommand}"
                                             CommandParameter="{x:Static vm:LibraryFilter.Playable}"
                                             ToolTip.Tip="Games with a build this machine can run">
@@ -107,8 +130,8 @@
                                             <Run Text="{Binding PlayableCount}" FontWeight="SemiBold" />
                                         </TextBlock>
                                     </Button>
-                                    <Button HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                    <Button Classes="option"
+                                            Classes.selected="{Binding Filter, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibraryFilter.Favorites}}"
                                             Command="{Binding SetFilterCommand}"
                                             CommandParameter="{x:Static vm:LibraryFilter.Favorites}">
                                         <TextBlock>
@@ -141,35 +164,35 @@
                                 <StackPanel Spacing="4" MinWidth="180">
                                     <TextBlock Text="VIEW" FontSize="10" Opacity="0.5" Margin="4,0,0,4" />
                                     <Button Content="Grid"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                            Classes="option"
+                                            Classes.selected="{Binding Layout, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibraryLayout.Grid}}"
                                             Command="{Binding SetLayoutCommand}"
                                             CommandParameter="{x:Static vm:LibraryLayout.Grid}" />
                                     <Button Content="List"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                            Classes="option"
+                                            Classes.selected="{Binding Layout, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibraryLayout.List}}"
                                             Command="{Binding SetLayoutCommand}"
                                             CommandParameter="{x:Static vm:LibraryLayout.List}" />
 
                                     <TextBlock Text="SORT BY" FontSize="10" Opacity="0.5" Margin="4,10,0,4" />
                                     <Button Content="Title"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                            Classes="option"
+                                            Classes.selected="{Binding Sort, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibrarySort.Title}}"
                                             Command="{Binding SetSortCommand}"
                                             CommandParameter="{x:Static vm:LibrarySort.Title}" />
                                     <Button Content="Recently added"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                            Classes="option"
+                                            Classes.selected="{Binding Sort, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibrarySort.RecentlyAdded}}"
                                             Command="{Binding SetSortCommand}"
                                             CommandParameter="{x:Static vm:LibrarySort.RecentlyAdded}" />
                                     <Button Content="Release date"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                            Classes="option"
+                                            Classes.selected="{Binding Sort, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibrarySort.ReleaseDate}}"
                                             Command="{Binding SetSortCommand}"
                                             CommandParameter="{x:Static vm:LibrarySort.ReleaseDate}" />
                                     <Button Content="Recently played"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left"
+                                            Classes="option"
+                                            Classes.selected="{Binding Sort, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibrarySort.RecentlyPlayed}}"
                                             ToolTip.Tip="Games you started from Goggles, most recent first"
                                             Command="{Binding SetSortCommand}"
                                             CommandParameter="{x:Static vm:LibrarySort.RecentlyPlayed}" />
