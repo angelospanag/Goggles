@@ -67,22 +67,20 @@ public sealed class GalaxyServiceHostTests : IDisposable
     public async Task The_log_records_where_it_listens_and_what_games_send()
     {
         var logPath = Path.Combine(_directory, "logs", "galaxy.log");
-        await using (var host = CreateHost(port: 0, logPath))
+        await using var host = CreateHost(port: 0, logPath);
+        await host.EnsureStartedAsync(TestContext.Current.CancellationToken);
+        using var game = new TcpClient();
+        await game.ConnectAsync(host.LocalEndpoint!, TestContext.Current.CancellationToken);
+        await GalaxyFraming.WriteAsync(game.GetStream(), new GalaxyMessage
         {
-            await host.EnsureStartedAsync(TestContext.Current.CancellationToken);
-            using var game = new TcpClient();
-            await game.ConnectAsync(host.LocalEndpoint!, TestContext.Current.CancellationToken);
-            await GalaxyFraming.WriteAsync(game.GetStream(), new GalaxyMessage
-            {
-                Sort = CommunicationMessages.Sort,
-                Type = 31, // GET_LEADERBOARDS_REQUEST: unanswered, and needs no sign-in to log
-                Sequence = 1,
-            }, TestContext.Current.CancellationToken);
+            Sort = CommunicationMessages.Sort,
+            Type = 31, // GET_LEADERBOARDS_REQUEST: unanswered, and needs no sign-in to log
+            Sequence = 1,
+        }, TestContext.Current.CancellationToken);
 
-            var log = await WaitForLogAsync(logPath, "-> (no answer)");
-            Assert.Contains("Listening on 127.0.0.1:", log, StringComparison.Ordinal);
-            Assert.Contains("<- GET_LEADERBOARDS_REQUEST", log, StringComparison.Ordinal);
-        }
+        var log = await WaitForLogAsync(logPath, "-> (no answer)");
+        Assert.Contains("Listening on 127.0.0.1:", log, StringComparison.Ordinal);
+        Assert.Contains("<- GET_LEADERBOARDS_REQUEST", log, StringComparison.Ordinal);
     }
 
     /// <summary>The service reads on its own schedule, so the test waits for the line it expects.</summary>

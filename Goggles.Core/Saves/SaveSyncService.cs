@@ -99,10 +99,9 @@ public sealed class SaveSyncService
         CancellationToken cancellationToken = default)
     {
         var settings = await _remoteConfig.GetCloudSaveSettingsAsync(clientId, os, cancellationToken).ConfigureAwait(false);
-        return settings.Locations
+        return [.. settings.Locations
             .Select(locations.Resolve)
-            .OfType<SaveFolder>()
-            .ToList();
+            .OfType<SaveFolder>()];
     }
 
     public async Task<SaveSyncResult> SyncAsync(SaveSyncRequest request, CancellationToken cancellationToken = default)

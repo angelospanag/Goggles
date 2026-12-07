@@ -853,11 +853,8 @@ public partial class GameDetailViewModel : ViewModelBase
     /// </summary>
     public void Detach()
     {
-        if (_job is not null)
-        {
-            _job.PropertyChanged -= OnJobChanged;
-            _job = null;
-        }
+        _job?.PropertyChanged -= OnJobChanged;
+        _job = null;
     }
 
     private void OnJobChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

@@ -19,7 +19,7 @@ public sealed class FakeWindowsEnvironment(string root) : IWindowsEnvironment
     public bool SupportsCompatibilityDatabases { get; init; }
 
     /// <summary>Exit code for each run, by the program's file name; 0 otherwise.</summary>
-    public Dictionary<string, int> ExitCodes { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, int> ExitCodes { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
     public List<WindowsCommand> Commands { get; } = [];
 

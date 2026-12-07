@@ -38,6 +38,7 @@ public sealed class GalaxyServiceHost : IAsyncDisposable
     private readonly string? _ledgerRoot;
     private readonly int _port;
     private readonly string? _logPath;
+    private readonly TimeProvider _time;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private CommunicationService? _service;
     private CommunicationHandler? _handler;
@@ -49,7 +50,8 @@ public sealed class GalaxyServiceHost : IAsyncDisposable
         GalaxyGameplayClient gameplay,
         string? logPath = null,
         int port = CommunicationService.DefaultPort,
-        string? ledgerRoot = null)
+        string? ledgerRoot = null,
+        TimeProvider? timeProvider = null)
     {
         _auth = auth;
         _embed = embed;
@@ -57,6 +59,7 @@ public sealed class GalaxyServiceHost : IAsyncDisposable
         _ledgerRoot = ledgerRoot;
         _logPath = logPath;
         _port = port;
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     public GalaxyServiceState State { get; private set; } = GalaxyServiceState.Stopped;
@@ -86,8 +89,8 @@ public sealed class GalaxyServiceHost : IAsyncDisposable
 
             // Opened once per host and replaced each run of the app, so it never grows without bound.
             _log ??= OpenLog();
-            _handler = new CommunicationHandler(_auth, _embed, _gameplay, _ledgerRoot, _log);
-            var service = new CommunicationService(LoggingHandler(_handler, _log), _port, _log);
+            _handler = new CommunicationHandler(_auth, _embed, _gameplay, _ledgerRoot, _log, _time);
+            var service = new CommunicationService(LoggingHandler(_handler, _log, _time), _port, _log);
             try
             {
                 service.Start();
@@ -97,8 +100,8 @@ public sealed class GalaxyServiceHost : IAsyncDisposable
                 // Never a reason not to launch the game: it just runs without anyone to report to.
                 var portInUse = exception is InvalidOperationException;
                 _log?.WriteLine(portInUse
-                    ? $"{DateTimeOffset.Now:u} {exception.Message} Games will be answered by that instead."
-                    : $"{DateTimeOffset.Now:u} Could not start the service: {exception.Message}");
+                    ? $"{_time.GetUtcNow():u} {exception.Message} Games will be answered by that instead."
+                    : $"{_time.GetUtcNow():u} Could not start the service: {exception.Message}");
                 await service.DisposeAsync().ConfigureAwait(false);
                 await _handler.DisposeAsync().ConfigureAwait(false);
                 _handler = null;
@@ -106,7 +109,7 @@ public sealed class GalaxyServiceHost : IAsyncDisposable
             }
 
             _service = service;
-            _log?.WriteLine($"{DateTimeOffset.Now:u} Listening on {service.LocalEndpoint}");
+            _log?.WriteLine($"{_time.GetUtcNow():u} Listening on {service.LocalEndpoint}");
             return State = GalaxyServiceState.Running;
         }
         finally
@@ -184,7 +187,7 @@ public sealed class GalaxyServiceHost : IAsyncDisposable
     }
 
     /// <summary>Logs each message and what it got, the way <c>galaxy-service</c> prints them; credentials are redacted.</summary>
-    private static GalaxyMessageHandler LoggingHandler(CommunicationHandler handler, TextWriter? log)
+    private static GalaxyMessageHandler LoggingHandler(CommunicationHandler handler, TextWriter? log, TimeProvider time)
     {
         if (log is null)
         {
@@ -193,13 +196,13 @@ public sealed class GalaxyServiceHost : IAsyncDisposable
 
         return async (connection, message, cancellationToken) =>
         {
-            log.WriteLine($"{DateTimeOffset.Now:u} [{connection.Id}] <- {CommunicationMessages.Describe(message)}");
+            log.WriteLine($"{time.GetUtcNow():u} [{connection.Id}] <- {CommunicationMessages.Describe(message)}");
             var outcome = await handler.HandleAsync(connection, message, cancellationToken).ConfigureAwait(false);
             log.WriteLine(outcome switch
             {
-                GalaxyMessage reply => $"{DateTimeOffset.Now:u} [{connection.Id}] -> {CommunicationMessages.Describe(reply)}",
-                RefuseConnection refusal => $"{DateTimeOffset.Now:u} [{connection.Id}] -> (closing: {refusal.Reason})",
-                _ => $"{DateTimeOffset.Now:u} [{connection.Id}] -> (no answer)",
+                GalaxyMessage reply => $"{time.GetUtcNow():u} [{connection.Id}] -> {CommunicationMessages.Describe(reply)}",
+                RefuseConnection refusal => $"{time.GetUtcNow():u} [{connection.Id}] -> (closing: {refusal.Reason})",
+                _ => $"{time.GetUtcNow():u} [{connection.Id}] -> (no answer)",
             });
             return outcome;
         };

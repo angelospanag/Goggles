@@ -84,34 +84,30 @@ public sealed class CatalogClient
             ReleasedAt = ParseDate(embedded.Product?.GlobalReleaseDate),
             BackgroundImage = HttpsUri(raw.Links?.GalaxyBackgroundImage?.Href) ?? HttpsUri(raw.Links?.BackgroundImage?.Href),
             BoxArtImage = HttpsUri(raw.Links?.BoxArtImage?.Href),
-            Screenshots = (embedded.Screenshots ?? [])
+            Screenshots = [.. (embedded.Screenshots ?? [])
                 .Select(screenshot => screenshot.Links?.Self?.Href)
                 .Where(IsHttpsTemplate)
-                .Select(href => new Screenshot(href!))
-                .ToList(),
-            Requirements = (embedded.SupportedOperatingSystems ?? [])
+                .Select(href => new Screenshot(href!))],
+            Requirements = [.. (embedded.SupportedOperatingSystems ?? [])
                 .Where(entry => entry.OperatingSystem?.Name is { Length: > 0 })
                 .Select(entry => new SystemRequirements
                 {
                     Os = entry.OperatingSystem!.Name!,
-                    Sets = (entry.SystemRequirements ?? [])
+                    Sets = [.. (entry.SystemRequirements ?? [])
                         .Where(set => set.Type is { Length: > 0 })
                         .OrderBy(set => set.Type == "minimum" ? 0 : 1)
                         .Select(set => new RequirementSet
                         {
                             Type = set.Type!,
-                            Items = (set.Requirements ?? [])
+                            Items = [.. (set.Requirements ?? [])
                                 .Where(item => item.Description is { Length: > 0 })
                                 .Select(item => new Requirement(
                                     item.Id ?? string.Empty,
                                     (item.Name ?? item.Id ?? string.Empty).Trim().TrimEnd(':'),
-                                    HtmlText.ToPlainText(item.Description)))
-                                .ToList(),
+                                    HtmlText.ToPlainText(item.Description)))],
                         })
-                        .Where(set => set.Items.Count > 0)
-                        .ToList(),
-                })
-                .ToList(),
+                        .Where(set => set.Items.Count > 0)],
+                })],
         };
     }
 

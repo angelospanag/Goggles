@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 
-namespace Goggles.Core.Tests;
+namespace Goggles.Core.Tests.TestDoubles;
 
 /// <summary>Records the requests it is handed and replies with whatever the test dictates.</summary>
 internal sealed class StubHttpMessageHandler : HttpMessageHandler

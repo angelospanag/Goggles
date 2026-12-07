@@ -1,5 +1,4 @@
 using Goggles.Core.Setup;
-using Goggles.Core.Tests.TestDoubles;
 
 namespace Goggles.Core.Tests.Setup;
 

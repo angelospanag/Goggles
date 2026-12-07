@@ -73,7 +73,7 @@ public sealed class GalaxyGameplayClient
     {
         var raw = await GetAsync<RawStatsPage>(Path(clientId, userId, "stats"), accessToken, cancellationToken)
             .ConfigureAwait(false);
-        return raw.Items.Select(Map).ToList();
+        return [.. raw.Items.Select(Map)];
     }
 
     /// <summary>Records an unlock at <paramref name="unlockedAt"/>, or clears one when it is null.</summary>

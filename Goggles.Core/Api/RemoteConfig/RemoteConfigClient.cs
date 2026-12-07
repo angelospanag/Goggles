@@ -77,10 +77,9 @@ public sealed class RemoteConfigClient
         return new CloudSaveSettings
         {
             Enabled = storage?.Enabled == true,
-            Locations = (storage?.Locations ?? [])
+            Locations = [.. (storage?.Locations ?? [])
                 .Where(location => !string.IsNullOrWhiteSpace(location.Name) && !string.IsNullOrWhiteSpace(location.Location))
-                .Select(location => new CloudSaveLocation(location.Name!, location.Location!))
-                .ToList(),
+                .Select(location => new CloudSaveLocation(location.Name!, location.Location!))],
             Quota = content?.CloudStorage?.Quota,
         };
     }
