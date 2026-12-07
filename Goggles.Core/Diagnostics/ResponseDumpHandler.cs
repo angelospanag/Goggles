@@ -19,29 +19,31 @@ namespace Goggles.Core.Diagnostics;
 public sealed class ResponseDumpHandler : DelegatingHandler
 {
     /// <summary>JSON properties whose values are credentials wherever they appear.</summary>
-    private static readonly HashSet<string> SensitiveFields = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> SensitiveFields =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "access_token",
         "refresh_token",
         "session_id",
         "user_id",
         "client_secret",
-    };
+    ];
 
     /// <summary>
     /// Query parameters worth hiding. <c>code</c> is included here but deliberately not in
     /// <see cref="SensitiveFields"/>, since plenty of unrelated payloads have a harmless
     /// <c>code</c> property and redacting those would spoil the fixtures.
     /// </summary>
-    private static readonly HashSet<string> SensitiveParameters = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> SensitiveParameters =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "code",
         "client_secret",
         "access_token",
         "refresh_token",
         "token",
         "wsSecret",
-    };
+    ];
 
     private const string Redacted = "<redacted>";
 

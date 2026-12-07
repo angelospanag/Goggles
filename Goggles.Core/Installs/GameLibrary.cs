@@ -43,10 +43,9 @@ public sealed class GameLibrary
             return [];
         }
 
-        return Directory.EnumerateDirectories(Root)
+        return [.. Directory.EnumerateDirectories(Root)
             .Select(Read)
-            .OfType<InstalledGame>()
-            .ToList();
+            .OfType<InstalledGame>()];
     }
 
     public InstalledGame? Find(long productId) =>

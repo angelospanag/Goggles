@@ -160,7 +160,7 @@ public class GameStatsCacheTests
     {
         var inFlight = 0;
         var maxInFlight = 0;
-        var gate = new object();
+        var gate = new Lock();
         using var release = new SemaphoreSlim(0);
 
         var handler = new StubHttpMessageHandler((_, _) =>

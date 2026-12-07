@@ -230,11 +230,11 @@ public sealed class GameplayLedger
 
     /// <summary>The achievements whose state GOG has not been told about yet.</summary>
     public IReadOnlyList<GalaxyAchievement> PendingAchievements() =>
-        _achievements.Where(achievement => _pendingAchievements.Contains(achievement.Id)).ToList();
+        [.. _achievements.Where(achievement => _pendingAchievements.Contains(achievement.Id))];
 
     /// <summary>The stats whose value GOG has not been told about yet.</summary>
     public IReadOnlyList<GalaxyStat> PendingStats() =>
-        _stats.Where(stat => _pendingStats.Contains(stat.Id)).ToList();
+        [.. _stats.Where(stat => _pendingStats.Contains(stat.Id))];
 
     /// <summary>
     /// Marks what was sent as sent — unless the game changed it again while it was on its way, in

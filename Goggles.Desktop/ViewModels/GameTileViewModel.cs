@@ -148,9 +148,9 @@ public partial class GameTileViewModel : ViewModelBase
         {
             Cover = portrait;
         }
-        else if (Cover is null)
+        else
         {
-            Cover = await _covers.LoadAsync(_game.ImageBaseUrl, cancellationToken);
+            Cover ??= await _covers.LoadAsync(_game.ImageBaseUrl, cancellationToken);
         }
     }
 

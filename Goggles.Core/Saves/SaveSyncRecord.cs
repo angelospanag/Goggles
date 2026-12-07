@@ -20,7 +20,7 @@ public sealed class SaveSyncRecord
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    private readonly Dictionary<string, SyncedFile> _files = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SyncedFile> _files = [with(StringComparer.Ordinal)];
 
     private SaveSyncRecord(string? path) => Path = path;
 

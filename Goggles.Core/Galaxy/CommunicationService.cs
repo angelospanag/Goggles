@@ -20,7 +20,7 @@ public delegate ValueTask<GalaxyOutcome> GalaxyMessageHandler(
 /// game's connection (a game the account does not own). Refusal is an expected answer, not a failure,
 /// so it is a value here rather than an exception.
 /// </summary>
-public union GalaxyOutcome(GalaxyMessage, NoReply, RefuseConnection);
+public readonly union GalaxyOutcome(GalaxyMessage, NoReply, RefuseConnection);
 
 /// <summary>Send nothing; the connection carries on.</summary>
 public sealed record NoReply;

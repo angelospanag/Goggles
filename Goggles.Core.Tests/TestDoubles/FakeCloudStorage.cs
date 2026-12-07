@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace Goggles.Core.Tests;
+namespace Goggles.Core.Tests.TestDoubles;
 
 /// <summary>
 /// cloudstorage.gog.com as captured: a Swift container that stores what it is given (gzipped by the
@@ -13,7 +13,7 @@ namespace Goggles.Core.Tests;
 /// </summary>
 internal sealed class FakeCloudStorage
 {
-    private readonly Dictionary<string, StoredObject> _objects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, StoredObject> _objects = [with(StringComparer.Ordinal)];
     private readonly Lock _gate = new();
 
     public List<(HttpMethod Method, string Name)> Calls { get; } = [];

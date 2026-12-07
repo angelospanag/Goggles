@@ -12,7 +12,7 @@ public class DownloadEngineTests : IDisposable
     private const int ChunkSize = 64;
 
     private readonly string _directory = Directory.CreateTempSubdirectory("goggles-download").FullName;
-    private readonly Dictionary<string, byte[]> _cdn = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, byte[]> _cdn = [with(StringComparer.OrdinalIgnoreCase)];
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 

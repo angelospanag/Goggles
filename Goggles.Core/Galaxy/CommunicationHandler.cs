@@ -55,7 +55,7 @@ public sealed class CommunicationHandler : IAsyncDisposable
     private readonly TimeProvider _time;
     private readonly SemaphoreSlim _userGate = new(1, 1);
     private readonly ConcurrentDictionary<string, GameSession> _games = new();
-    private readonly ConditionalWeakTable<GalaxyConnection, GameSession> _connections = new();
+    private readonly ConditionalWeakTable<GalaxyConnection, GameSession> _connections = [];
     private readonly ConcurrentDictionary<Task, byte> _syncs = new();
     private readonly CancellationTokenSource _stopping = new();
     private SignedInUser? _user;

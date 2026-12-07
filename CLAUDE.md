@@ -95,6 +95,10 @@ native dependencies around.
   The desktop project is `Goggles.Desktop` but builds an assembly named `Goggles`, so the executable
   is `Goggles`. What macOS shows in Activity Monitor, the Dock and the menu bar is a separate thing:
   Avalonia's `Application.Name`, set in `App.axaml`. Left unset it is "Avalonia Application".
+- **Code style is enforced in the build.** `EnforceCodeStyleInBuild` plus the warning-level rules in
+  `.editorconfig` (collection expressions, file-scoped namespaces, namespaces matching folders,
+  `System.Threading.Lock`, simple `using`, …) fail CI under `-warnaserror`. `dotnet format` fixes
+  most of them. Code that needs the time takes a `TimeProvider` rather than reading `DateTimeOffset.Now`.
 - **Wire DTOs stay inside `Api/<host>/Models/` and never leave the service layer.** `embed.gog.com`
   and `api.gog.com` speak different JSON dialects; they are reconciled in `Library/`, not merged
   into shared DTOs.

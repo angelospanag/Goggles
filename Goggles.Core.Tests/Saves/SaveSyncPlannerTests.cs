@@ -54,7 +54,7 @@ public class SaveSyncPlannerTests
         var steps = SaveSyncPlanner.Plan(
             local is null ? [] : [local],
             cloud is null ? [] : [cloud],
-            synced is null ? new Dictionary<string, SyncedFile>() : Record(synced));
+            synced is null ? [] : Record(synced));
         var step = Assert.Single(steps);
         Assert.Equal(Name, step.Name);
         return step.Action;

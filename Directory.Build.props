@@ -5,6 +5,8 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The style rules .editorconfig marks as warnings apply to the build too, not only the IDE. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
 
   <!-- Check every package, direct or transitive, against GitHub's advisory database on restore.

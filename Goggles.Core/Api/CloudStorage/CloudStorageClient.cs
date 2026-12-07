@@ -59,7 +59,7 @@ public sealed class CloudStorageClient
             throw new GogApiException($"Listing cloud saves for client {clientId} returned a body that could not be read: {exception.Message}");
         }
 
-        return (raw ?? [])
+        return [.. (raw ?? [])
             .Where(file => !string.IsNullOrEmpty(file.Name) && !string.IsNullOrEmpty(file.Hash))
             .Select(file => new CloudFile
             {
@@ -67,8 +67,7 @@ public sealed class CloudStorageClient
                 Hash = file.Hash!,
                 Bytes = file.Bytes,
                 Uploaded = file.LastModified,
-            })
-            .ToList();
+            })];
     }
 
     public async Task<CloudFileContent> DownloadAsync(
