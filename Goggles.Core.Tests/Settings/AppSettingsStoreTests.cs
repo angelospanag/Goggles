@@ -28,7 +28,6 @@ public sealed class AppSettingsStoreTests : IDisposable
             SizeUnits = SizeUnits.Decimal,
             Theme = AppTheme.Dark,
             SaveSnapshotsToKeep = 4,
-            ShowHiddenGames = true,
         });
 
         var reloaded = new AppSettingsStore(FilePath).Load();
@@ -37,7 +36,6 @@ public sealed class AppSettingsStoreTests : IDisposable
         Assert.Equal(SizeUnits.Decimal, reloaded.SizeUnits);
         Assert.Equal(AppTheme.Dark, reloaded.Theme);
         Assert.Equal(4, reloaded.SaveSnapshotsToKeep);
-        Assert.True(reloaded.ShowHiddenGames);
     }
 
     [Fact]

@@ -37,9 +37,6 @@ public sealed record AppSettings
 
     public int SaveSnapshotsToKeep { get; init; } = DefaultSnapshotsToKeep;
 
-    /// <summary>Hidden games stay in the library but out of every filter except Hidden.</summary>
-    public bool ShowHiddenGames { get; init; }
-
     /// <summary>The library root in effect: the chosen one, or the default.</summary>
     [JsonIgnore]
     public string EffectiveLibraryRoot => string.IsNullOrWhiteSpace(LibraryRoot) ? DefaultLibraryRoot() : LibraryRoot;

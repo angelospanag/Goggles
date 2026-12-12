@@ -65,4 +65,24 @@ public class RunnerPreferencesTests : IDisposable
     {
         Assert.Null(Create().Choose(1, []));
     }
+
+    [Fact]
+    public void A_default_set_in_settings_applies_to_new_games_only()
+    {
+        var preferences = Create();
+        preferences.Remember(1, Steam);
+        preferences.SetDefault(Wine);
+
+        Assert.Equal(Steam, preferences.Choose(1, [Games, Steam, Wine]));
+        Assert.Equal(Wine, preferences.Choose(2, [Games, Steam, Wine]));
+        Assert.Equal(Wine, Create().Default([Games, Steam, Wine]));
+    }
+
+    [Fact]
+    public void A_default_that_is_gone_is_no_default()
+    {
+        Create().SetDefault(Wine);
+
+        Assert.Null(Create().Default([Games]));
+    }
 }

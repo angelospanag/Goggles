@@ -42,13 +42,26 @@ public sealed class RunnerPreferences
     }
 
     /// <summary>Records <paramref name="runner"/> for this game, and as the default for new ones.</summary>
-    public void Remember(long productId, WindowsRunner runner)
+    public void Remember(long productId, WindowsRunner runner) => Update(stored =>
+    {
+        stored.Games[productId] = runner.Id;
+        stored.Default = runner.Id;
+    });
+
+    /// <summary>The runner games with no choice of their own start with, from those
+    /// <paramref name="available"/>; null when none was chosen or it is gone.</summary>
+    public WindowsRunner? Default(IReadOnlyList<WindowsRunner> available) =>
+        Read().Default is { } id ? available.FirstOrDefault(runner => runner.Id == id) : null;
+
+    /// <summary>Sets the default from the settings screen, leaving each game's own choice alone.</summary>
+    public void SetDefault(WindowsRunner runner) => Update(stored => stored.Default = runner.Id);
+
+    private void Update(Action<Stored> change)
     {
         lock (_gate)
         {
             var stored = Read();
-            stored.Games[productId] = runner.Id;
-            stored.Default = runner.Id;
+            change(stored);
 
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             var temporary = Path + ".tmp";
