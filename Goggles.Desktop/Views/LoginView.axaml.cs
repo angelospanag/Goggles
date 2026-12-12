@@ -44,7 +44,6 @@ public partial class LoginView : UserControl
         PasteFallback.IsVisible = false;
 
         viewModel.IsPageLoading = true;
-        Browser.UseSafariUserAgent();
         Browser.Navigate(viewModel.AuthorizationUrl);
         _watchAddress.Start();
     }
