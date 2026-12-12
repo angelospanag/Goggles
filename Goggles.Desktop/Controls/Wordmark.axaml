@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Goggles.Desktop.Controls.Wordmark">
+    <!-- The icon's goggles, drawn small, and the name in lowercase — round letters, like GOG's own,
+         without borrowing its mark. -->
+    <StackPanel Orientation="Horizontal" Spacing="9">
+        <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource GgVioletBrush}">
+            <Canvas Width="22" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Rectangle Canvas.Left="0" Canvas.Top="5" Width="22" Height="2" RadiusX="1" RadiusY="1" Fill="#1A1724" />
+                <Ellipse Canvas.Left="1.5" Canvas.Top="0.5" Width="9" Height="9" Fill="White" />
+                <Ellipse Canvas.Left="11.5" Canvas.Top="0.5" Width="9" Height="9" Fill="White" />
+                <Ellipse Canvas.Left="3.5" Canvas.Top="2.5" Width="5" Height="5" Fill="#1A1724" />
+                <Ellipse Canvas.Left="13.5" Canvas.Top="2.5" Width="5" Height="5" Fill="#1A1724" />
+                <Ellipse Canvas.Left="15" Canvas.Top="2.8" Width="1.6" Height="1.6" Fill="{DynamicResource GgAmberBrush}" />
+            </Canvas>
+        </Border>
+        <TextBlock Text="goggles"
+                   FontSize="20"
+                   FontWeight="Bold"
+                   LetterSpacing="-0.4"
+                   VerticalAlignment="Center" />
+    </StackPanel>
+</UserControl>

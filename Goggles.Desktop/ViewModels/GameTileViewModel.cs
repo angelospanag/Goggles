@@ -32,6 +32,13 @@ public partial class GameTileViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool HasUpdate { get; set; }
 
+    /// <summary>Hidden here or on GOG; see <see cref="Core.Library.LocalGameState.IsHidden"/>.</summary>
+    [ObservableProperty]
+    public partial bool IsHidden { get; set; }
+
+    /// <summary>What GOG itself says, which a choice made here overrides.</summary>
+    public bool IsHiddenOnGog => _game.IsHidden;
+
     [ObservableProperty]
     public partial bool IsLoadingStats { get; set; }
 

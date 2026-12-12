@@ -16,4 +16,10 @@ public enum LibraryFilter
 
     /// <summary>Games marked with the heart on their page. Kept locally; GOG has no such list.</summary>
     Favorites,
+
+    /// <summary>
+    /// Games hidden on GOG's website or from their page here. Only this filter shows them, so a
+    /// library of bundle leftovers can be kept out of sight without being lost.
+    /// </summary>
+    Hidden,
 }

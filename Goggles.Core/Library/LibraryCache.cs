@@ -20,8 +20,9 @@ public sealed class LibraryCache
     /// </summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(1);
 
-    /// <summary>Bumped whenever the stored shape changes, so an old file is ignored rather than misread.</summary>
-    private const int FormatVersion = 1;
+    /// <summary>Bumped whenever the stored shape changes, so an old file is ignored rather than misread.
+    /// 2: hidden products are included, so a version 1 file is missing them.</summary>
+    private const int FormatVersion = 2;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 

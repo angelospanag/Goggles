@@ -29,6 +29,9 @@ public sealed record SaveSyncRequest
 
     /// <summary>Null leaves conflicts alone and reports them, so the user can be asked.</summary>
     public SaveConflictChoice? Conflicts { get; init; }
+
+    /// <summary>How many <see cref="SaveSnapshots"/> of this game to keep.</summary>
+    public int SnapshotsToKeep { get; init; } = Settings.AppSettings.DefaultSnapshotsToKeep;
 }
 
 public sealed record SaveSyncResult
@@ -46,8 +49,9 @@ public sealed record SaveSyncResult
     /// <summary>Location templates this platform has no folder for; their files were not synced.</summary>
     public IReadOnlyList<string> UnresolvedLocations { get; init; } = [];
 
-    /// <summary>Where local files replaced by a download were copied first, if any were.</summary>
-    public string? BackupDirectory { get; init; }
+    /// <summary>The local saves as they were before this sync, when it changed anything. Restoring it
+    /// undoes a download over a local save.</summary>
+    public SaveSnapshot? SnapshotBefore { get; init; }
 }
 
 /// <summary>
@@ -57,8 +61,9 @@ public sealed record SaveSyncResult
 /// <remarks>
 /// <para>
 /// Which way each file goes is <see cref="SaveSyncPlanner"/>'s decision, made against the
-/// <see cref="SaveSyncRecord"/> of the last sync. Nothing is deleted on either side, and a local file
-/// is copied aside before a download replaces it, so no sync can lose a save.
+/// <see cref="SaveSyncRecord"/> of the last sync. Nothing is deleted on either side, and the local saves
+/// are snapshotted (<see cref="SaveSnapshots"/>) before and after any sync that changes them, so no
+/// sync can lose a save.
 /// </para>
 /// <para>
 /// Not safe to run twice at once for the same game; callers serialise syncs per game.
@@ -72,7 +77,7 @@ public sealed class SaveSyncService
     private readonly string _root;
     private readonly TimeProvider _time;
 
-    /// <param name="root">Where sync records and backups go; defaults to <see cref="SaveSyncRecord.DefaultRoot"/>.</param>
+    /// <param name="root">Where sync records and snapshots go; defaults to <see cref="SaveSyncRecord.DefaultRoot"/>.</param>
     public SaveSyncService(
         AuthService auth,
         RemoteConfigClient remoteConfig,
@@ -85,6 +90,34 @@ public sealed class SaveSyncService
         _storage = storage;
         _root = root ?? SaveSyncRecord.DefaultRoot();
         _time = time ?? TimeProvider.System;
+        Snapshots = new SaveSnapshots(_root, _time);
+    }
+
+    /// <summary>The copies of local saves taken around each sync.</summary>
+    public SaveSnapshots Snapshots { get; }
+
+    /// <summary>
+    /// Snapshots of one game's saves in the place <paramref name="request"/> describes, newest first.
+    /// Needs no network: <paramref name="userId"/> is the signed-in account's, which is the user id
+    /// a game's own token carries too.
+    /// </summary>
+    public IReadOnlyList<SaveSnapshot> ListSnapshots(SaveSyncRequest request, string userId) =>
+        Snapshots.List(userId, request.ClientId, request.Locations.Scope);
+
+    /// <summary>
+    /// Puts a snapshot's files back where the game keeps its saves, after snapshotting what is there
+    /// now. The next sync uploads them, or asks if the cloud changed too. Returns how many files
+    /// were written.
+    /// </summary>
+    public async Task<int> RestoreSnapshotAsync(
+        SaveSyncRequest request,
+        string userId,
+        string snapshotId,
+        CancellationToken cancellationToken = default)
+    {
+        var folders = await GetSaveFoldersAsync(request.ClientId, request.Os, request.Locations, cancellationToken)
+            .ConfigureAwait(false);
+        return Snapshots.Restore(userId, request.ClientId, request.Locations.Scope, snapshotId, folders, request.SnapshotsToKeep);
     }
 
     /// <summary>
@@ -151,7 +184,12 @@ public sealed class SaveSyncService
         var uploaded = new List<string>();
         var downloaded = new List<string>();
         var conflicts = new List<string>();
-        var backup = new Backup(Path.Combine(_root, userId, "backups", request.ClientId), _time);
+
+        // Before anything moves, so a download over a local save, or a choice of the cloud's side,
+        // can be undone. Identical to the last snapshot, it costs nothing and is not kept.
+        var before = steps.Count > 0
+            ? Snapshots.Take(userId, request.ClientId, request.Locations.Scope, folders, "Before sync", request.SnapshotsToKeep)
+            : null;
 
         try
         {
@@ -170,7 +208,7 @@ public sealed class SaveSyncService
 
                     case SaveSyncAction.Download:
                         var content = await DownloadAsync(game, step.Name, cancellationToken).ConfigureAwait(false);
-                        Write(FolderFor(folders, step.Name)!, step.Name, theirs!, content, record, backup);
+                        Write(FolderFor(folders, step.Name)!, step.Name, theirs!, content, record);
                         downloaded.Add(step.Name);
                         break;
 
@@ -190,7 +228,7 @@ public sealed class SaveSyncService
                         }
                         else if (request.Conflicts == SaveConflictChoice.KeepCloud)
                         {
-                            Write(FolderFor(folders, step.Name)!, step.Name, theirs!, cloudCopy, record, backup);
+                            Write(FolderFor(folders, step.Name)!, step.Name, theirs!, cloudCopy, record);
                             downloaded.Add(step.Name);
                         }
                         else
@@ -209,6 +247,13 @@ public sealed class SaveSyncService
             await record.SaveAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
+        // The saves as they now are on both sides: what a later upload from another machine, or this
+        // one, would replace in the cloud.
+        if (uploaded.Count > 0 || downloaded.Count > 0)
+        {
+            Snapshots.Take(userId, request.ClientId, request.Locations.Scope, folders, "After sync", request.SnapshotsToKeep);
+        }
+
         return new SaveSyncResult
         {
             Enabled = true,
@@ -216,7 +261,7 @@ public sealed class SaveSyncService
             Downloaded = downloaded,
             Conflicts = conflicts,
             UnresolvedLocations = unresolved,
-            BackupDirectory = backup.Directory,
+            SnapshotBefore = downloaded.Count > 0 ? before : null,
         };
     }
 
@@ -245,15 +290,10 @@ public sealed class SaveSyncService
         string name,
         CloudFile theirs,
         CloudFileContent content,
-        SaveSyncRecord record,
-        Backup backup)
+        SaveSyncRecord record)
     {
         var path = PathFor(folder, name);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        if (File.Exists(path))
-        {
-            backup.Keep(path, name);
-        }
 
         var temporary = path + ".goggles-download";
         File.WriteAllBytes(temporary, content.Content);
@@ -264,7 +304,7 @@ public sealed class SaveSyncService
         record.Set(name, new SyncedFile(theirs.Hash, content.Content.Length, File.GetLastWriteTimeUtc(path).Ticks));
     }
 
-    private static IEnumerable<LocalSaveFile> Scan(SaveFolder folder)
+    internal static IEnumerable<LocalSaveFile> Scan(SaveFolder folder)
     {
         if (!Directory.Exists(folder.Directory))
         {
@@ -294,11 +334,11 @@ public sealed class SaveSyncService
         }
     }
 
-    private static SaveFolder? FolderFor(IEnumerable<SaveFolder> folders, string name) =>
+    internal static SaveFolder? FolderFor(IEnumerable<SaveFolder> folders, string name) =>
         folders.FirstOrDefault(folder => name.StartsWith(folder.Name + "/", StringComparison.Ordinal));
 
     /// <summary>Where a cloud file goes on disk. Names are GOG's input, so one that climbs out is refused.</summary>
-    private static string PathFor(SaveFolder folder, string name)
+    internal static string PathFor(SaveFolder folder, string name)
     {
         var segments = name[(folder.Name.Length + 1)..].Split('/');
         if (segments.Any(segment => segment is "" or "." or ".."))
@@ -310,18 +350,4 @@ public sealed class SaveSyncService
     }
 
     private sealed record GameContext(string UserId, string ClientId, string AccessToken);
-
-    /// <summary>Copies local saves aside before a download replaces them, one folder per sync.</summary>
-    private sealed class Backup(string root, TimeProvider time)
-    {
-        public string? Directory { get; private set; }
-
-        public void Keep(string path, string name)
-        {
-            Directory ??= Path.Combine(root, time.GetUtcNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
-            var target = Path.Combine([Directory, .. name.Split('/')]);
-            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(path, target, overwrite: true);
-        }
-    }
 }

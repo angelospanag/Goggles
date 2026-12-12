@@ -59,6 +59,7 @@ public partial class GameDetailViewModel : ViewModelBase
     private ResolvedBuild? _build;
     private LaunchTarget? _launchTarget;
     private readonly GalaxyServiceHost _galaxy;
+    private readonly Problems _problems;
     private IReadOnlyList<Achievement> _allAchievementsRaw = [];
 
     [ObservableProperty]
@@ -141,9 +142,11 @@ public partial class GameDetailViewModel : ViewModelBase
         RunnerPreferences runnerPreferences,
         CatalogClient catalog,
         LocalGameState gameState,
-        GalaxyServiceHost galaxy)
+        GalaxyServiceHost galaxy,
+        Problems problems)
     {
         _galaxy = galaxy;
+        _problems = problems;
         _catalog = catalog;
         _gameState = gameState;
         _slideTimer.Tick += (_, _) => NextScreenshot();
@@ -175,6 +178,9 @@ public partial class GameDetailViewModel : ViewModelBase
 
     /// <summary>Raised when the heart is toggled, so the library's Favourites filter can follow.</summary>
     public event EventHandler? FavoriteChanged;
+
+    /// <summary>Raised when the game is hidden or shown, so the library's filters can follow.</summary>
+    public event EventHandler? HiddenChanged;
 
     /// <summary>Raised after an install or an uninstall, so the library can restate what is on disk.</summary>
     public event EventHandler? InstallStateChanged;
@@ -449,6 +455,197 @@ public partial class GameDetailViewModel : ViewModelBase
         IsFavorite = !IsFavorite;
         _gameState.SetFavorite(Tile.Id, IsFavorite);
         FavoriteChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ---- Hidden ----
+
+    public bool IsHidden => Tile.IsHidden;
+
+    public string HideMenuText => IsHidden ? "Show in library" : "Hide from library";
+
+    /// <summary>Kept here rather than sent to GOG; see <see cref="LocalGameState.IsHidden"/>.</summary>
+    [RelayCommand]
+    private void ToggleHidden()
+    {
+        Tile.IsHidden = !Tile.IsHidden;
+        _gameState.SetHidden(Tile.Id, Tile.IsHidden, Tile.IsHiddenOnGog);
+        OnPropertyChanged(nameof(IsHidden));
+        OnPropertyChanged(nameof(HideMenuText));
+        HiddenChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ---- Screenshot viewer ----
+
+    /// <summary>The screenshot shown full-window, or null when the viewer is closed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsViewerOpen), nameof(ViewerPosition))]
+    [NotifyCanExecuteChangedFor(nameof(NextInViewerCommand), nameof(PreviousInViewerCommand))]
+    public partial ScreenshotItem? ViewerScreenshot { get; set; }
+
+    [ObservableProperty]
+    public partial Bitmap? ViewerImage { get; set; }
+
+    public bool IsViewerOpen => ViewerScreenshot is not null;
+
+    /// <summary>"3 / 12".</summary>
+    public string? ViewerPosition => ViewerScreenshot is null
+        ? null
+        : $"{Screenshots.IndexOf(ViewerScreenshot) + 1} / {Screenshots.Count}";
+
+    private bool _wasPlayingBeforeViewer;
+
+    [RelayCommand]
+    private void OpenViewer()
+    {
+        if (SelectedScreenshot is not { } shown)
+        {
+            return;
+        }
+
+        // The carousel would otherwise change what is behind the viewer, and the viewer's own
+        // position, while it is open.
+        _wasPlayingBeforeViewer = IsSlideshowPlaying;
+        IsSlideshowPlaying = false;
+        ShowInViewer(shown);
+    }
+
+    [RelayCommand]
+    private void CloseViewer()
+    {
+        if (ViewerScreenshot is null)
+        {
+            return;
+        }
+
+        SelectedScreenshot = ViewerScreenshot;
+        ViewerScreenshot = null;
+        ViewerImage = null;
+        IsSlideshowPlaying = _wasPlayingBeforeViewer;
+    }
+
+    // Only while the viewer is open, so the arrow keys are not taken from the rest of the page.
+    [RelayCommand(CanExecute = nameof(IsViewerOpen))]
+    private void NextInViewer() => StepViewer(+1);
+
+    [RelayCommand(CanExecute = nameof(IsViewerOpen))]
+    private void PreviousInViewer() => StepViewer(-1);
+
+    private void StepViewer(int step)
+    {
+        if (ViewerScreenshot is not { } shown || Screenshots.Count == 0)
+        {
+            return;
+        }
+
+        var index = (Screenshots.IndexOf(shown) + step + Screenshots.Count) % Screenshots.Count;
+        ShowInViewer(Screenshots[index]);
+    }
+
+    private void ShowInViewer(ScreenshotItem item)
+    {
+        ViewerScreenshot = item;
+        ViewerImage = item.Thumbnail;
+        _ = LoadViewerImageAsync(item);
+    }
+
+    /// <summary>The 1600 px rendition, the largest GOG offers; the thumbnail stands in meanwhile.</summary>
+    private async Task LoadViewerImageAsync(ScreenshotItem item)
+    {
+        var large = await _covers.LoadRawAsync(item.Screenshot.At(Screenshot.Large));
+        if (large is not null && ReferenceEquals(ViewerScreenshot, item))
+        {
+            ViewerImage = large;
+        }
+    }
+
+    // ---- Rosetta ----
+
+    /// <summary>Set when this game needs Rosetta on an Apple Silicon Mac that does not have it.</summary>
+    [ObservableProperty]
+    public partial string? RosettaWarning { get; set; }
+
+    public string RosettaCommand => Rosetta.InstallCommand;
+
+    private void UpdateRosettaWarning()
+    {
+        RosettaWarning = _launchTarget is { } target && !Rosetta.IsInstalled() &&
+                         Rosetta.IsNeededFor(target, NeedsRunner ? SelectedRunner : null)
+            ? NeedsRunner
+                ? "CrossOver and Wine run on Intel code, which this Mac needs Rosetta for, and Rosetta is not installed."
+                : "This game is built for Intel Macs only, which needs Rosetta, and Rosetta is not installed."
+            : null;
+    }
+
+    [RelayCommand]
+    private async Task CopyRosettaCommandAsync()
+    {
+        if (Avalonia.Application.Current?.ApplicationLifetime is
+            Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow.Clipboard: { } clipboard })
+        {
+            await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(clipboard, Rosetta.InstallCommand);
+            ProgressText = "Copied. Paste it into Terminal; macOS asks to confirm.";
+        }
+    }
+
+    // ---- Restore saves ----
+
+    /// <summary>The snapshots offered by "Restore saves…", newest first; empty while it is closed.</summary>
+    public ObservableCollection<SaveSnapshotItem> Snapshots { get; } = [];
+
+    [ObservableProperty]
+    public partial bool IsRestoreOpen { get; set; }
+
+    /// <summary>The snapshot waiting for "Restore" to be confirmed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsConfirmingRestore))]
+    public partial SaveSnapshotItem? PendingRestore { get; set; }
+
+    public bool IsConfirmingRestore => PendingRestore is not null;
+
+    public bool HasNoSnapshots => Snapshots.Count == 0;
+
+    [RelayCommand]
+    private async Task OpenRestoreAsync()
+    {
+        Snapshots.Clear();
+        PendingRestore = null;
+        if (SaveRequest() is { } request && (await _tokens.LoadAsync())?.UserId is { } userId)
+        {
+            foreach (var snapshot in _cloudSaves.ListSnapshots(request, userId))
+            {
+                Snapshots.Add(new SaveSnapshotItem(snapshot));
+            }
+        }
+
+        OnPropertyChanged(nameof(HasNoSnapshots));
+        IsRestoreOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseRestore()
+    {
+        IsRestoreOpen = false;
+        PendingRestore = null;
+    }
+
+    [RelayCommand]
+    private void AskRestore(SaveSnapshotItem item) => PendingRestore = item;
+
+    [RelayCommand]
+    private void CancelRestore() => PendingRestore = null;
+
+    [RelayCommand]
+    private async Task RestoreAsync()
+    {
+        if (PendingRestore is not { } item || SaveRequest() is not { } request ||
+            (await _tokens.LoadAsync())?.UserId is not { } userId)
+        {
+            return;
+        }
+
+        PendingRestore = null;
+        IsRestoreOpen = false;
+        await _cloudSaves.RestoreAsync(Tile.Id, request, userId, item.Snapshot);
     }
 
     // ---- Installation tab ----
@@ -812,7 +1009,7 @@ public partial class GameDetailViewModel : ViewModelBase
 
             // Mid-update the files are a mix of two builds: not something to start.
             IsInstalled = false;
-            Attach(_installs.Start(Tile.Id, next, installPath, removed));
+            Attach(_installs.Start(Tile.Id, Title, TargetOs, next, installPath, removed));
         }
         catch (Exception exception) when (exception is GogApiException or GogAuthException or HttpRequestException
                                               or NotSupportedException or InvalidDataException)
@@ -834,7 +1031,7 @@ public partial class GameDetailViewModel : ViewModelBase
         }
 
         Error = null;
-        Attach(_installs.Start(Tile.Id, _build, installPath));
+        Attach(_installs.Start(Tile.Id, Title, TargetOs, _build, installPath));
     }
 
     private void Attach(InstallJob job)
@@ -843,8 +1040,36 @@ public partial class GameDetailViewModel : ViewModelBase
         _job = job;
         job.PropertyChanged += OnJobChanged;
         IsDownloading = job.IsRunning;
+        IsPaused = job.IsPaused;
         Progress = job.Progress;
         ProgressText = job.ProgressText;
+        SpeedText = job.SpeedText;
+    }
+
+    /// <summary>The download is in the queue but paused; Resume continues it.</summary>
+    [ObservableProperty]
+    public partial bool IsPaused { get; set; }
+
+    /// <summary>Speed and time left while downloading.</summary>
+    [ObservableProperty]
+    public partial string? SpeedText { get; set; }
+
+    [RelayCommand]
+    private void Pause()
+    {
+        if (_job is { } job)
+        {
+            _installs.Pause(job);
+        }
+    }
+
+    [RelayCommand]
+    private void Resume()
+    {
+        if (_job is { } job)
+        {
+            _installs.Resume(job);
+        }
     }
 
     /// <summary>
@@ -872,10 +1097,18 @@ public partial class GameDetailViewModel : ViewModelBase
             case nameof(InstallJob.ProgressText):
                 ProgressText = job.ProgressText;
                 break;
+            case nameof(InstallJob.SpeedText):
+                SpeedText = job.SpeedText;
+                break;
+            case nameof(InstallJob.IsPaused):
+                IsPaused = job.IsPaused;
+                break;
             case nameof(InstallJob.IsRunning) when !job.IsRunning:
                 Detach();
                 Error = job.Error;
                 IsDownloading = false;
+                IsPaused = false;
+                SpeedText = null;
                 if (job.Succeeded)
                 {
                     IsInstalled = true;
@@ -886,7 +1119,13 @@ public partial class GameDetailViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void Cancel() => _job?.Cancel();
+    private void Cancel()
+    {
+        if (_job is { } job)
+        {
+            _installs.Cancel(job);
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanSyncSaves))]
     private Task SyncSavesAsync() => SaveRequest() is { } request ? _cloudSaves.SyncAsync(Tile.Id, request) : Task.CompletedTask;
@@ -978,6 +1217,11 @@ public partial class GameDetailViewModel : ViewModelBase
                                               or System.ComponentModel.Win32Exception)
         {
             Error = $"Could not start the game: {exception.Message}";
+            _problems.Report(
+                $"{Title} would not start",
+                exception.Message,
+                exception.ToString(),
+                withLog && File.Exists(LogPath) ? LogPath : null);
         }
     }
 
@@ -1013,6 +1257,8 @@ public partial class GameDetailViewModel : ViewModelBase
         catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             Error = $"Could not set up the game: {exception.Message}";
+            _problems.Report($"{Title} could not be set up", exception.Message, exception.ToString(),
+                File.Exists(SetupLogPath) ? SetupLogPath : null);
         }
     }
 
@@ -1055,6 +1301,7 @@ public partial class GameDetailViewModel : ViewModelBase
         }
 
         UpdateCanPlay();
+        UpdateRosettaWarning();
 
         // A Windows build's saves live in the runner's prefix, so another bottle means other saves.
         OnPropertyChanged(nameof(CanSyncSaves));
@@ -1150,6 +1397,7 @@ public partial class GameDetailViewModel : ViewModelBase
         {
             _launchTarget = await GameLauncher.ResolveTargetAsync(installPath, Tile.Id);
             UpdateCanPlay();
+            UpdateRosettaWarning();
             PlayLabel = _launchTarget?.Name;
             InstalledSize = Bytes(await Task.Run(() => GameUninstaller.Measure(installPath)));
         }
@@ -1517,13 +1765,7 @@ public partial class GameDetailViewModel : ViewModelBase
             : "linux";
     }
 
-    internal static string Bytes(long value) => value switch
-    {
-        >= 1L << 30 => $"{value / (double)(1L << 30):N2} GiB",
-        >= 1L << 20 => $"{value / (double)(1L << 20):N1} MiB",
-        >= 1L << 10 => $"{value / (double)(1L << 10):N0} KiB",
-        _ => $"{value} B",
-    };
+    internal static string Bytes(long value) => ByteSize.Format(value);
 
     partial void OnIsDownloadingChanged(bool value)
     {

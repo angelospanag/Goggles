@@ -4,6 +4,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Goggles.Core;
 using Goggles.Core.Galaxy;
+using Goggles.Core.Settings;
 using Goggles.Desktop.Platform;
 using Goggles.Desktop.Services;
 using Goggles.Desktop.ViewModels;
@@ -31,7 +32,25 @@ public partial class App : Application
             _galaxy = new GalaxyServiceHost(
                 _session.Auth, _session.Embed, _session.GalaxyGameplay, GalaxyServiceHost.DefaultLogPath());
 
-            var shell = new MainViewModel(_session, _covers, _galaxy);
+            // Before the window opens, so it never flashes in the wrong theme or units.
+            var settings = new AppSettingsStore();
+            SettingsViewModel.Apply(settings.Load());
+
+            // Anything nobody caught reaches the error screen rather than ending the app: the
+            // download queue and the Galaxy service keep running, and the user gets the details.
+            var problems = new Problems();
+            Dispatcher.UIThread.UnhandledException += (_, e) =>
+            {
+                problems.ReportUnexpected(e.Exception);
+                e.Handled = true;
+            };
+            TaskScheduler.UnobservedTaskException += (_, e) =>
+            {
+                problems.ReportUnexpected(e.Exception.GetBaseException());
+                e.SetObserved();
+            };
+
+            var shell = new MainViewModel(_session, _covers, _galaxy, settings, problems);
 
             desktop.MainWindow = new MainWindow { DataContext = shell };
             desktop.ShutdownRequested += (_, _) =>

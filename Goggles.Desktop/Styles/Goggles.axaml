@@ -1,0 +1,159 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Shared pieces of the Goggles look: the top bar's tabs, cards, badges and quiet buttons. -->
+
+    <!-- Top-bar tabs: pills, filled in violet when current. Galaxy and Heroic both navigate from a
+         sidebar; Goggles keeps the full width for the library and puts its few places up top. -->
+    <Style Selector="Button.nav">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Padding" Value="16,7" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Opacity" Value="0.72" />
+    </Style>
+    <Style Selector="Button.nav:pointerover">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource GgSubtleBrush}" />
+    </Style>
+    <Style Selector="Button.nav.current">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.nav.current /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource GgVioletBrush}" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.nav.current:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource GgVioletBrush}" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+
+    <!-- A count beside a tab: amber, round. -->
+    <Style Selector="Border.count">
+        <Setter Property="Background" Value="{DynamicResource GgAmberBrush}" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="MinWidth" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Padding" Value="5,0" />
+    </Style>
+    <Style Selector="Border.count > TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="#2A1A05" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Cards: what Settings and Downloads are made of. -->
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="{DynamicResource GgSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GgStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="22,18" />
+    </Style>
+
+    <Style Selector="TextBlock.pageTitle">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.cardTitle">
+        <Setter Property="FontSize" Value="17" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.overline">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LetterSpacing" Value="1.2" />
+        <Setter Property="Opacity" Value="0.55" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Opacity" Value="0.62" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Badges on tiles and rows. -->
+    <Style Selector="Border.badge">
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Padding" Value="8,2" />
+    </Style>
+    <Style Selector="Border.badge > TextBlock">
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Border.badge.installed">
+        <Setter Property="Background" Value="{DynamicResource GgInstalledBrush}" />
+    </Style>
+    <Style Selector="Border.badge.update">
+        <Setter Property="Background" Value="{DynamicResource GgAmberBrush}" />
+    </Style>
+    <Style Selector="Border.badge.update > TextBlock">
+        <Setter Property="Foreground" Value="#2A1A05" />
+    </Style>
+    <Style Selector="Border.badge.hidden">
+        <Setter Property="Background" Value="#99000000" />
+    </Style>
+
+    <!-- A warning strip: amber edge, for things that will stop a game (Rosetta, no runner). -->
+    <Style Selector="Border.warning">
+        <Setter Property="Background" Value="#26F2A33A" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GgAmberBrush}" />
+        <Setter Property="BorderThickness" Value="3,0,0,0" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="14,10" />
+    </Style>
+
+    <!-- Quiet round icon buttons (rows in Downloads, the screenshot viewer). -->
+    <Style Selector="Button.round">
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource GgRaisedBrush}" />
+    </Style>
+
+    <!-- Toolbar buttons beside the search: pills with a hairline, like the tab strip. -->
+    <Style Selector="Button.pill">
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Padding" Value="16,6" />
+        <Setter Property="Background" Value="{DynamicResource GgSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GgStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <!-- Text that acts as a button. -->
+    <Style Selector="Button.textLink">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource GgAccentTextBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.textLink:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource GgAccentTextBrush}" />
+        <Setter Property="TextBlock.TextDecorations" Value="Underline" />
+    </Style>
+
+    <!-- Buttons that are only their content: the large screenshot, the wordmark. -->
+    <Style Selector="Button.bare">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Button.bare:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.bare:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+</Styles>

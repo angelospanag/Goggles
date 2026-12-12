@@ -38,6 +38,14 @@ public sealed class SaveSyncRecord
     public static SaveSyncRecord InMemory() => new(null);
 
     /// <summary>
+    /// What tells one <see cref="SaveLocationResolver.Scope"/> from another in a file name: a scope is
+    /// a path, so it names files only through a hash of it. Empty for no scope.
+    /// </summary>
+    internal static string ScopeSuffix(string? scope) => scope is null
+        ? ""
+        : "-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(scope)))[..12];
+
+    /// <summary>
     /// Reads the record for <paramref name="clientId"/> under <paramref name="root"/> — one per
     /// <paramref name="scope"/> (see <see cref="SaveLocationResolver.Scope"/>) — or starts an empty
     /// one. An unreadable file reads as empty, which costs only a conflict prompt per file: with
@@ -55,11 +63,7 @@ public sealed class SaveSyncRecord
             return InMemory();
         }
 
-        // A scope is a path; it names the file only through a hash of it.
-        var suffix = scope is null
-            ? ""
-            : "-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(scope)))[..12];
-        var record = new SaveSyncRecord(System.IO.Path.Combine(root, userId, clientId + suffix + ".json"));
+        var record = new SaveSyncRecord(System.IO.Path.Combine(root, userId, clientId + ScopeSuffix(scope) + ".json"));
         if (!File.Exists(record.Path))
         {
             return record;

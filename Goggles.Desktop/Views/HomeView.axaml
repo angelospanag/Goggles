@@ -1,0 +1,98 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Goggles.Desktop.ViewModels"
+             xmlns:controls="using:Goggles.Desktop.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
+             x:Class="Goggles.Desktop.Views.HomeView"
+             x:DataType="vm:HomeViewModel"
+             Background="{DynamicResource GgBackgroundBrush}">
+
+    <DockPanel>
+
+        <!-- The top bar: wordmark, the three places, the account. -->
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource GgBarBrush}"
+                BorderBrush="{DynamicResource GgStrokeBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="18,10">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="28">
+                    <Button Classes="bare" Command="{Binding ShowLibraryCommand}" ToolTip.Tip="Library">
+                        <controls:Wordmark />
+                    </Button>
+
+                    <Border Background="{DynamicResource GgSubtleBrush}" CornerRadius="999" Padding="3">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <Button Classes="nav"
+                                    Classes.current="{Binding IsLibrary}"
+                                    Content="Library"
+                                    ToolTip.Tip="Your GOG games (⌘1)"
+                                    Command="{Binding ShowLibraryCommand}" />
+                            <Button Classes="nav"
+                                    Classes.current="{Binding IsDownloads}"
+                                    ToolTip.Tip="Installs and updates in progress (⌘2)"
+                                    Command="{Binding ShowDownloadsCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <TextBlock Text="Downloads" VerticalAlignment="Center" />
+                                    <Border Classes="count" IsVisible="{Binding HasQueue}">
+                                        <TextBlock Text="{Binding QueueCount}" />
+                                    </Border>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav"
+                                    Classes.current="{Binding IsSettings}"
+                                    Content="Settings"
+                                    ToolTip.Tip="Settings (⌘,)"
+                                    Command="{Binding ShowSettingsCommand}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- The account: its name, and signing out behind a confirmation. -->
+                <Button Grid.Column="2"
+                        Classes="nav"
+                        IsVisible="{Binding Library.AccountName, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                        <Border Width="26" Height="26" CornerRadius="999" Background="{DynamicResource GgPillBrush}">
+                            <TextBlock Text="{Binding AccountInitial}" FontSize="12" FontWeight="Bold"
+                                       Foreground="{DynamicResource GgAccentTextBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{Binding Library.AccountName}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight">
+                            <StackPanel Spacing="10" MinWidth="220">
+                                <TextBlock Classes="overline" Text="SIGNED IN TO GOG AS" />
+                                <TextBlock Text="{Binding Library.AccountName}" FontWeight="SemiBold" FontSize="15" />
+                                <TextBlock Classes="hint"
+                                           Text="Signing out keeps your installed games and saves on this computer." />
+                                <Button Content="Sign out"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Center"
+                                        Command="{Binding ConfirmSignOutCommand}"
+                                        IsVisible="{Binding !IsConfirmingSignOut}" />
+                                <StackPanel Spacing="8" IsVisible="{Binding IsConfirmingSignOut}">
+                                    <TextBlock Text="Sign out of GOG?" FontWeight="SemiBold" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Classes="accent" Content="Sign out" Command="{Binding SignOutCommand}" />
+                                        <Button Content="Stay" Command="{Binding CancelSignOutCommand}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Each place stays alive while hidden, so the library keeps its scroll, search and page. -->
+        <Panel>
+            <ContentControl Content="{Binding Library}" IsVisible="{Binding IsLibrary}" />
+            <ContentControl Content="{Binding Downloads}" IsVisible="{Binding IsDownloads}" />
+            <ContentControl Content="{Binding Settings}" IsVisible="{Binding IsSettings}" />
+        </Panel>
+    </DockPanel>
+</UserControl>

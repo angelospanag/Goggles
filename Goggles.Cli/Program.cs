@@ -15,6 +15,7 @@ using Goggles.Core.Launching;
 using Goggles.Core.Library;
 using Goggles.Core.Manifests;
 using Goggles.Core.Saves;
+using Goggles.Core.Settings;
 using Goggles.Core.Setup;
 
 var arguments = args.ToList();
@@ -844,10 +845,8 @@ async Task<int> SetupAsync()
 WindowsRunner? ChooseRunner(long productId) =>
     OperatingSystem.IsWindows() ? null : new RunnerPreferences().Choose(productId, WindowsRunnerDiscovery.Find());
 
-string LibraryRoot() => libraryRoot ?? Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-    "Games",
-    "Goggles");
+// The desktop app's choice, so both install to and launch from the same place.
+string LibraryRoot() => libraryRoot ?? new AppSettingsStore().Load().EffectiveLibraryRoot;
 
 /// <summary>
 /// Builds can bundle DLC the account does not own, and GOG refuses to sign downloads for those, so
@@ -1148,6 +1147,7 @@ async Task<int> SyncSavesAsync(GogSession clients, long productId, JsonElement m
         Os = operatingSystem,
         Locations = locations,
         Conflicts = choice,
+        SnapshotsToKeep = new AppSettingsStore().Load().SaveSnapshotsToKeep,
     });
 
     if (!result.Enabled)
@@ -1176,9 +1176,9 @@ async Task<int> SyncSavesAsync(GogSession clients, long productId, JsonElement m
         Console.WriteLine($"  skipped    {template} (no folder for it on this machine)");
     }
 
-    if (result.BackupDirectory is { } backups)
+    if (result.SnapshotBefore is { } before)
     {
-        Console.WriteLine($"  replaced local files were copied to {backups}");
+        Console.WriteLine($"  the local saves before this sync are in snapshot {before.Id}");
     }
 
     if (result.Uploaded.Count + result.Downloaded.Count + result.Conflicts.Count == 0)

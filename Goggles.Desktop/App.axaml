@@ -4,13 +4,56 @@
              Name="Goggles"
              xmlns:local="using:Goggles.Desktop"
              RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+    <!-- "Default" follows the system; Settings can pin Dark or Light (App.ApplyTheme). -->
 
     <Application.DataTemplates>
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <Application.Resources>
+        <ResourceDictionary>
+            <!-- Goggles' colours. The violet is the app icon's, a nod to GOG's purple without being it;
+                 amber is the icon's button dot, used for what wants attention (updates, warnings).
+                 Surfaces are tinted towards the violet so dark mode reads as night, not grey. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="GgBackgroundBrush" Color="#14121C" />
+                    <SolidColorBrush x:Key="GgBarBrush" Color="#1A1724" />
+                    <SolidColorBrush x:Key="GgSurfaceBrush" Color="#1E1B29" />
+                    <SolidColorBrush x:Key="GgRaisedBrush" Color="#282436" />
+                    <SolidColorBrush x:Key="GgStrokeBrush" Color="#2E2A3D" />
+                    <SolidColorBrush x:Key="GgSubtleBrush" Color="#1AFFFFFF" />
+                    <SolidColorBrush x:Key="GgAccentTextBrush" Color="#B9A6FF" />
+                    <SolidColorBrush x:Key="GgPillBrush" Color="#352F4A" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="GgBackgroundBrush" Color="#F7F6FB" />
+                    <SolidColorBrush x:Key="GgBarBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="GgSurfaceBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="GgRaisedBrush" Color="#EFECF8" />
+                    <SolidColorBrush x:Key="GgStrokeBrush" Color="#E2DEEF" />
+                    <SolidColorBrush x:Key="GgSubtleBrush" Color="#12000000" />
+                    <SolidColorBrush x:Key="GgAccentTextBrush" Color="#4A2FBF" />
+                    <SolidColorBrush x:Key="GgPillBrush" Color="#E6E0FA" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <Color x:Key="GgViolet">#5B3FD0</Color>
+            <Color x:Key="GgAmber">#F2A33A</Color>
+            <SolidColorBrush x:Key="GgVioletBrush" Color="#5B3FD0" />
+            <SolidColorBrush x:Key="GgAmberBrush" Color="#F2A33A" />
+            <SolidColorBrush x:Key="GgInstalledBrush" Color="#2E9D6A" />
+            <SolidColorBrush x:Key="GgDangerBrush" Color="#E5677A" />
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Light" Accent="#5B3FD0" RegionColor="#F7F6FB" />
+                <ColorPaletteResources x:Key="Dark" Accent="#6E54E0" RegionColor="#14121C" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
+        <StyleInclude Source="/Styles/Goggles.axaml" />
     </Application.Styles>
 </Application>
