@@ -52,8 +52,10 @@ but **dumps still contain the user's email, account id and owned library — nev
 ## Layout
 
 ```
-Goggles.Desktop/  Avalonia UI — sign-in, library grid/list, game detail pages
-  Services/         CoverImageCache (disk-cached _196.jpg tiles)
+Goggles.Desktop/  Avalonia UI — sign-in; then a top bar over Library, Downloads and Settings
+  Services/         CoverImageCache (disk-cached _196.jpg tiles), InstallJobs (the download queue),
+                    CloudSaves, PlaySessions, Problems (the error screen), ByteSize
+  Styles/           Goggles.axaml — shared looks; colours live in App.axaml
   Packaging/macOS/  Info.plist and goggles.icns for the Goggles.app a macOS publish produces
 Goggles.Core/     all logic; no UI dependency
   Api/Auth/         OAuth2, token storage, the auth DelegatingHandler
@@ -71,7 +73,9 @@ Goggles.Core/     all logic; no UI dependency
   Installs/         GameUninstaller — guarded directory removal
   Diagnostics/      ResponseDumpHandler — credential-redacting response dumps
   Galaxy/           CommunicationService — stands in for Galaxy's local service (achievements)
-  Saves/            SaveSyncService — cloud saves: SaveLocationResolver, SaveSyncPlanner, SaveSyncRecord
+  Saves/            SaveSyncService — cloud saves: SaveLocationResolver, SaveSyncPlanner, SaveSyncRecord,
+                    SaveSnapshots (snapshots around each sync, and restore)
+  Settings/         AppSettings — settings.json, shared by the app and the CLI
   Setup/            GameSetup — Windows builds' install scripts (goggame-{id}.script): GameScript,
                     RegistryFile, IniFile, ScriptPaths, IWindowsEnvironment (Wine or Windows), SetupRecord
 Goggles.Cli/      dev harness for exercising Core against live GOG
@@ -589,6 +593,43 @@ which is the script's `{supportDir}`; `supportData` copies them into place (`app
 `{app}/lure.ini` for Lure of the Temptress). `DownloadEngine` needs that directory for any build
 that has them, and `BuildDiff` ignores them. Installs made before this put them inside the game
 folder at their depot paths (`app/…`, `galaxy_*.exe`) — harmless, and not cleaned up.
+
+### The desktop app's shape and look
+
+After sign-in, `HomeViewModel` owns a top bar over three places — Library, Downloads, Settings
+(⌘1–3, ⌘,) — and everything that must outlive a screen: the download queue, cloud-save syncs, play
+sessions. Each place stays alive while hidden, so the library keeps its scroll and open page. The
+look is Goggles' own rather than Galaxy's or Heroic's (both use a sidebar): the icon's violet
+`#5B3FD0` as accent and amber `#F2A33A` for what wants attention, violet-tinted surfaces, pills for
+navigation and toolbar buttons. Colours are `Gg*` resources with light and dark variants in
+`App.axaml`; game pages stay dark whatever the theme.
+
+- **Key shortcuts go on the window**, not a view: a view's `KeyBindings` fire only while something
+  inside it has focus (nothing does after launch), and focus navigation takes the arrow keys before
+  any binding sees them. The screenshot viewer catches its keys with a tunnelling handler on the
+  window while it is open.
+- **Downloads** (`InstallJobs`): one at a time, in an order the user can change (drag the handle, or
+  the row's buttons), kept in `downloads.json` with the exact build so a restart resumes what was
+  started — paused, so launching never starts a download unasked. Pause cancels and keeps the job;
+  the engine's resume-by-rehash does the rest. Speed counts only network bytes, since a resume first
+  re-hashes what is on disk, and the bar never moves backwards while it does.
+- **Settings** (`settings.json`, `AppSettingsStore`): library folder (the CLI follows it), MiB or MB,
+  theme, save snapshots to keep, default Windows runner (stored in `runners.json`). Every change
+  applies at once. .NET has no human-readable size formatter, hence `ByteSize`.
+- **Save snapshots** (`SaveSnapshots`): before and after any sync that moves a file, under
+  `saves/{userId}/snapshots/{clientId}[-scope]/`; contents stored once by SHA-256, an unchanged
+  snapshot not kept, the newest N kept. Restore snapshots what is there first and deletes nothing;
+  the next sync uploads the restored files. This replaced copying files aside before a download.
+- **Hidden games**: the library now fetches GOG's hidden products too (`LibraryCache` format 2), and
+  shows them only under the Hidden filter. Hiding or showing from a game's page is local
+  (`games.json`), since GOG's endpoint for it is undocumented; only choices that differ from GOG's
+  are stored.
+- **Rosetta**: on Apple Silicon without Rosetta, an Intel-only build — or any Windows build, since
+  every Wine on macOS is x86_64 — fails with only "Bad CPU type". `Rosetta` reads the Mach-O header
+  (thin or universal) and the game page says so before Play, with the command that installs it.
+- **The error screen** (`Problems`): install, launch and setup failures and anything uncaught (UI
+  thread or unobserved task) show full-window with Copy details / Copy log, and are appended to
+  `logs/errors.log`. Expected failures (offline, refused sign-in) stay inline.
 
 ### Uninstalling
 

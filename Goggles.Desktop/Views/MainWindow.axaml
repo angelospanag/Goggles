@@ -1,17 +1,70 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Goggles.Desktop.ViewModels"
+        xmlns:services="using:Goggles.Desktop.Services"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="640"
         x:Class="Goggles.Desktop.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/goggles.ico"
-        Width="1060" Height="760"
-        MinWidth="820" MinHeight="620"
+        Width="1180" Height="800"
+        MinWidth="880" MinHeight="620"
+        Background="{DynamicResource GgBackgroundBrush}"
         Title="Goggles">
 
-    <!-- The ViewLocator in App.axaml turns whichever view model is current into its view. -->
-    <ContentControl Content="{Binding CurrentPage}" />
+    <Panel>
+        <!-- The ViewLocator in App.axaml turns whichever view model is current into its view. -->
+        <ContentControl Content="{Binding CurrentPage}" />
+
+        <!-- The error screen: over everything, until dismissed. -->
+        <Border IsVisible="{Binding Problems.Current, Converter={x:Static ObjectConverters.IsNotNull}}"
+                Background="#B30A0810">
+            <Border Classes="card"
+                    DataContext="{Binding Problems.Current}"
+                    x:DataType="services:ProblemReport"
+                    MaxWidth="640"
+                    Margin="32"
+                    Padding="28,24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    BoxShadow="0 18 60 0 #66000000">
+                <StackPanel Spacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Border Width="34" Height="34" CornerRadius="999" Background="{DynamicResource GgDangerBrush}">
+                            <TextBlock Text="!" FontWeight="Bold" FontSize="18" Foreground="White"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{Binding Title}" Classes="cardTitle" FontSize="20"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="14" />
+
+                    <Expander Header="Technical details" IsVisible="{Binding HasDetails}" HorizontalAlignment="Stretch">
+                        <ScrollViewer MaxHeight="220" HorizontalScrollBarVisibility="Auto">
+                            <SelectableTextBlock Text="{Binding Details}" FontFamily="Menlo, Consolas, monospace" FontSize="11" />
+                        </ScrollViewer>
+                    </Expander>
+
+                    <TextBlock Classes="hint"
+                               Text="Copy the details or the log into a bug report; everything shown here is also in errors.log." />
+
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Copy details" Command="{Binding CopyDetailsCommand}" />
+                            <Button Content="Copy log" Command="{Binding CopyLogCommand}" IsVisible="{Binding HasLog}" />
+                            <Button Content="Show logs" Command="{Binding OpenLogsCommand}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="accent" Content="Dismiss" Command="{Binding DismissCommand}"
+                                IsDefault="True" />
+                    </Grid>
+
+                    <TextBlock Text="{Binding Feedback}" Classes="hint"
+                               IsVisible="{Binding Feedback, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+            </Border>
+        </Border>
+    </Panel>
 
 </Window>

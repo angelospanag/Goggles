@@ -53,46 +53,31 @@
              selected, replaced full-bleed by the detail page below. -->
         <DockPanel IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNull}}">
 
-            <!-- A translucent grey reads correctly in both light and dark themes. -->
-            <Border DockPanel.Dock="Top" Padding="16,12" Background="#18808080">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12">
+            <!-- Search and refresh; the account lives in the top bar now. -->
+            <Border DockPanel.Dock="Top" Padding="20,14,20,6">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
                     <TextBox Grid.Column="0"
                              PlaceholderText="Search your library"
-                             Text="{Binding Search}" />
+                             Text="{Binding Search}"
+                             CornerRadius="999"
+                             Padding="16,8" />
                     <TextBlock Grid.Column="1"
                                Text="{Binding Status}"
                                VerticalAlignment="Center"
-                               Opacity="0.7" />
+                               Opacity="0.65" />
                     <Button Grid.Column="2"
                             Content="Refresh"
+                            CornerRadius="999"
                             Command="{Binding RefreshCommand}"
                             IsEnabled="{Binding !IsLoading}" />
-
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="{Binding AccountName}"
-                                   VerticalAlignment="Center"
-                                   FontWeight="SemiBold"
-                                   IsVisible="{Binding AccountName, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-                        <Button Content="Sign out"
-                                Command="{Binding ConfirmSignOutCommand}"
-                                IsVisible="{Binding !IsConfirmingSignOut}" />
-
-                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsConfirmingSignOut}">
-                            <TextBlock Text="Sign out?" VerticalAlignment="Center" Opacity="0.8" />
-                            <Button Content="Yes" Command="{Binding SignOutCommand}" />
-                            <Button Content="No" Command="{Binding CancelSignOutCommand}" />
-                        </StackPanel>
-                    </StackPanel>
                 </Grid>
             </Border>
 
-            <!-- Icon-driven toolbar: a Filter flyout, the existing genre picker, and a
-                 layout/sort flyout — mirrors the redesigned toolbar in the Go/Wails port. -->
-            <Border DockPanel.Dock="Top" Padding="16,8" Background="#0C808080">
+            <!-- A Filter flyout, the genre picker, and a layout/sort flyout. -->
+            <Border DockPanel.Dock="Top" Padding="20,6,20,8">
                 <StackPanel Orientation="Horizontal" Spacing="8">
 
-                    <Button Content="⏷ Filter">
+                    <Button Classes="pill" Content="Filter">
                         <Button.Flyout>
                             <Flyout Placement="BottomEdgeAlignedLeft">
                                 <StackPanel Spacing="4" MinWidth="180">
@@ -139,26 +124,33 @@
                                             <Run Text="{Binding FavoriteCount}" FontWeight="SemiBold" />
                                         </TextBlock>
                                     </Button>
+                                    <Button Classes="option"
+                                            Classes.selected="{Binding Filter, Converter={x:Static conv:EqualsParameter.Instance}, ConverterParameter={x:Static vm:LibraryFilter.Hidden}}"
+                                            Command="{Binding SetFilterCommand}"
+                                            CommandParameter="{x:Static vm:LibraryFilter.Hidden}"
+                                            ToolTip.Tip="Hidden on GOG's website or from a game's page here; no other filter shows them">
+                                        <TextBlock>
+                                            <Run Text="Hidden" />
+                                            <Run Text="{Binding HiddenCount}" FontWeight="SemiBold" />
+                                        </TextBlock>
+                                    </Button>
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
                     </Button>
 
-                    <Rectangle Width="1" Margin="4,2" Fill="#28808080" />
-
                     <ComboBox ItemsSource="{Binding Categories}"
                               SelectedItem="{Binding Category}"
                               PlaceholderText="All genres"
-                              MinWidth="150" />
+                              CornerRadius="999"
+                              MinWidth="160" />
                     <Button Content="✕"
                             Padding="8,4"
                             ToolTip.Tip="Clear genre"
                             Command="{Binding ClearCategoryCommand}"
                             IsVisible="{Binding Category, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-                    <Rectangle Width="1" Margin="4,2" Fill="#28808080" />
-
-                    <Button Content="⚙ View &amp; sort">
+                    <Button Classes="pill" Content="View &amp; sort">
                         <Button.Flyout>
                             <Flyout Placement="BottomEdgeAlignedLeft">
                                 <StackPanel Spacing="4" MinWidth="180">
@@ -245,37 +237,40 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:GameTileViewModel">
                             <Border Classes="tile" Margin="6" ToolTip.Tip="{Binding Title}">
-                                <StackPanel Spacing="6">
+                                <StackPanel Spacing="7">
 
                                     <!-- Portrait box art is 342x482; keep that shape at any tile width. The
                                          wide tile art that stands in until it arrives is cropped to fit. -->
                                     <controls:AspectRatioDecorator Ratio="1.4094">
-                                        <Border CornerRadius="8" ClipToBounds="True">
+                                        <Border CornerRadius="12" ClipToBounds="True">
                                             <Panel>
-                                                <Border Background="#28808080"
+                                                <Border Background="{DynamicResource GgRaisedBrush}"
                                                         IsVisible="{Binding HasNoCover}" />
                                                 <Image Source="{Binding Cover}"
                                                        Stretch="UniformToFill"
                                                        RenderOptions.BitmapInterpolationMode="HighQuality" />
 
-                                                <Border IsVisible="{Binding IsInstalled}"
-                                                        Background="#CC1F7A3D"
-                                                        CornerRadius="3"
-                                                        Padding="6,2"
-                                                        Margin="6"
+                                                <Border Classes="badge installed"
+                                                        IsVisible="{Binding IsInstalled}"
+                                                        Margin="8"
                                                         HorizontalAlignment="Left"
                                                         VerticalAlignment="Top">
-                                                    <TextBlock Text="Installed" FontSize="10" Foreground="White" />
+                                                    <TextBlock Text="Installed" />
                                                 </Border>
-                                                <Border IsVisible="{Binding HasUpdate}"
-                                                        Background="#CC2F6FB5"
-                                                        CornerRadius="3"
-                                                        Padding="6,2"
-                                                        Margin="6"
+                                                <Border Classes="badge update"
+                                                        IsVisible="{Binding HasUpdate}"
+                                                        Margin="8"
                                                         HorizontalAlignment="Right"
                                                         VerticalAlignment="Top"
                                                         ToolTip.Tip="A new version is out">
-                                                    <TextBlock Text="Update" FontSize="10" Foreground="White" />
+                                                    <TextBlock Text="Update" />
+                                                </Border>
+                                                <Border Classes="badge hidden"
+                                                        IsVisible="{Binding IsHidden}"
+                                                        Margin="8"
+                                                        HorizontalAlignment="Left"
+                                                        VerticalAlignment="Bottom">
+                                                    <TextBlock Text="Hidden" />
                                                 </Border>
 
                                                 <!-- An install keeps going after its page is closed; this is where it shows. -->
@@ -355,7 +350,8 @@
                                                        IsVisible="{Binding IsInstalled}" />
                                             <TextBlock Text="Update"
                                                        FontSize="10"
-                                                       Foreground="#2F6FB5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource GgAmberBrush}"
                                                        IsVisible="{Binding HasUpdate}" />
                                             <ProgressBar IsVisible="{Binding Install, Converter={x:Static ObjectConverters.IsNotNull}}"
                                                          Value="{Binding Install.Progress, FallbackValue=0}"

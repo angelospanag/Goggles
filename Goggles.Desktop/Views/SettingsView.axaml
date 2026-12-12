@@ -1,0 +1,164 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Goggles.Desktop.ViewModels"
+             xmlns:launching="using:Goggles.Core.Launching"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="900"
+             x:Class="Goggles.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Border.divider">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource GgStrokeBrush}" />
+            <Setter Property="Margin" Value="0,4" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer>
+        <StackPanel Margin="36,28,36,48" Spacing="16" MaxWidth="820">
+
+            <Grid ColumnDefinitions="*,280" ColumnSpacing="16">
+                <TextBlock Classes="pageTitle" Text="Settings" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1"
+                         Text="{Binding Search}"
+                         PlaceholderText="Search settings"
+                         CornerRadius="999"
+                         Padding="14,7"
+                         VerticalAlignment="Center" />
+            </Grid>
+
+            <TextBlock Classes="hint" IsVisible="{Binding HasNoMatches}">
+                <Run Text="No setting mentions that." />
+            </TextBlock>
+
+            <!-- Library folder -->
+            <Border Classes="card" IsVisible="{Binding ShowLibrary}">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="cardTitle" Text="Library folder" />
+                    <TextBlock Classes="hint"
+                               Text="Where games are installed, and where Goggles looks for them. Games already installed elsewhere stay where they are — move the folder yourself to keep them. The command-line harness uses the same folder." />
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                        <TextBox Text="{Binding LibraryRoot}" IsReadOnly="True" />
+                        <Button Grid.Column="1" Content="Choose…" Click="OnChooseLibraryFolder" />
+                        <Button Grid.Column="2" Content="Show" Command="{Binding OpenLibraryCommand}" />
+                        <Button Grid.Column="3" Content="Use default"
+                                Command="{Binding ResetLibraryRootCommand}"
+                                IsVisible="{Binding !IsDefaultLibraryRoot}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Downloads -->
+            <Border Classes="card" IsVisible="{Binding ShowDownloads}">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="cardTitle" Text="Downloads" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Sizes and speeds" FontWeight="SemiBold" />
+                            <TextBlock Classes="hint">
+                                <Run Text="4 GiB reads as" />
+                                <Run Text="{Binding SizeExample}" FontWeight="SemiBold" />
+                            </TextBlock>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                            <RadioButton GroupName="units" Content="MiB, GiB (1024)" IsChecked="{Binding !UseDecimalUnits}" />
+                            <RadioButton GroupName="units" Content="MB, GB (1000)" IsChecked="{Binding UseDecimalUnits}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Appearance -->
+            <Border Classes="card" IsVisible="{Binding ShowAppearance}">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="cardTitle" Text="Appearance" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Theme" FontWeight="SemiBold" />
+                            <TextBlock Classes="hint" Text="Game pages stay dark, like the art behind them." />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                            <RadioButton GroupName="theme" Content="Match the system" IsChecked="{Binding IsSystemTheme}" />
+                            <RadioButton GroupName="theme" Content="Dark" IsChecked="{Binding IsDarkTheme}" />
+                            <RadioButton GroupName="theme" Content="Light" IsChecked="{Binding IsLightTheme}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Cloud saves -->
+            <Border Classes="card" IsVisible="{Binding ShowSaves}">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="cardTitle" Text="Cloud saves" />
+                    <TextBlock Classes="hint"
+                               Text="Before and after every sync that changes anything, Goggles keeps a snapshot of the game's saves on this computer. Unchanged files are stored once, so snapshots cost little. Bring one back from a game's ⋮ menu with Restore saves." />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Snapshots to keep for each game" FontWeight="SemiBold" />
+                            <TextBlock Classes="hint" Text="The oldest go first." />
+                        </StackPanel>
+                        <NumericUpDown Grid.Column="1"
+                                       Value="{Binding SnapshotsToKeep}"
+                                       Minimum="1" Maximum="100" Increment="1"
+                                       FormatString="0"
+                                       Width="140" />
+                    </Grid>
+                    <Button Content="Show snapshots folder" Command="{Binding OpenSnapshotsCommand}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Windows games -->
+            <Border Classes="card" IsVisible="{Binding ShowWindows}">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="cardTitle" Text="Windows games" />
+                    <TextBlock Classes="hint"
+                               Text="Windows builds run through a CrossOver bottle or a Wine prefix you already have. Each game remembers its own; this is the one a game starts with before you choose." />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24" IsVisible="{Binding HasRunners}">
+                        <TextBlock Text="Default runner" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1"
+                                  ItemsSource="{Binding Runners}"
+                                  SelectedItem="{Binding DefaultRunner}"
+                                  PlaceholderText="The last one picked"
+                                  MinWidth="260">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="launching:WindowsRunner">
+                                    <TextBlock Text="{Binding DisplayName}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Grid>
+                    <TextBlock IsVisible="{Binding !HasRunners}" TextWrapping="Wrap"
+                               Text="No CrossOver or Wine found. Install one to play Windows games on this computer." />
+                </StackPanel>
+            </Border>
+
+            <!-- Folders -->
+            <Border Classes="card" IsVisible="{Binding ShowFolders}">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="cardTitle" Text="Folders" />
+                    <TextBlock Classes="hint"
+                               Text="Logs hold what games printed with Play with logs, each Windows game's setup, the Galaxy service, and every problem Goggles showed you. Attach them when reporting a bug." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Show logs" Command="{Binding OpenLogsCommand}" />
+                        <Button Content="Show app data" Command="{Binding OpenDataCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- About -->
+            <Border Classes="card" IsVisible="{Binding ShowAbout}">
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="cardTitle" Text="About" />
+                    <TextBlock>
+                        <Run Text="Goggles" FontWeight="SemiBold" />
+                        <Run Text="{Binding Version}" />
+                    </TextBlock>
+                    <TextBlock Classes="hint"
+                               Text="A GOG client of its own: it talks to GOG directly and needs neither Galaxy nor anything else installed. Not made or endorsed by GOG." />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

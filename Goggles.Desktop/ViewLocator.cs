@@ -19,7 +19,10 @@ public sealed class ViewLocator : IDataTemplate
     {
         null => null,
         LoginViewModel => new LoginView(),
+        HomeViewModel => new HomeView(),
         LibraryViewModel => new LibraryView(),
+        DownloadsViewModel => new DownloadsView(),
+        SettingsViewModel => new SettingsView(),
         GameDetailViewModel => new GameDetailView(),
         _ => new TextBlock { Text = $"No view for {param.GetType().Name}" },
     };

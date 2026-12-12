@@ -33,9 +33,10 @@ public partial class LibraryViewModel : ViewModelBase
     private readonly PlaySessions _sessions;
     private readonly UnfinishedInstalls _unfinished;
     private readonly GameSetup _setup;
-    private readonly string _installRoot;
+    private readonly Problems _problems;
+    private string _installRoot;
     private readonly List<GameTileViewModel> _allGames = [];
-    private readonly RunnerPreferences _runnerPreferences = new();
+    private readonly RunnerPreferences _runnerPreferences;
     private readonly CatalogClient _catalog;
     private readonly LocalGameState _gameState;
     private readonly BoxArtIndex _boxArt;
@@ -65,13 +66,13 @@ public partial class LibraryViewModel : ViewModelBase
     public partial string? AccountName { get; set; }
 
     [ObservableProperty]
-    public partial bool IsConfirmingSignOut { get; set; }
-
-    [ObservableProperty]
     public partial LibraryFilter Filter { get; set; } = LibraryFilter.All;
 
     [ObservableProperty]
     public partial int InstalledCount { get; set; }
+
+    [ObservableProperty]
+    public partial int HiddenCount { get; set; }
 
     [ObservableProperty]
     public partial LibrarySort Sort { get; set; } = LibrarySort.RecentlyPlayed;
@@ -103,8 +104,9 @@ public partial class LibraryViewModel : ViewModelBase
         GameStatsCache stats,
         ITokenStore tokens,
         ManifestResolver manifests,
-        DownloadEngine downloads,
-        SaveSyncService saveSync,
+        InstallJobs installs,
+        CloudSaves cloudSaves,
+        PlaySessions sessions,
         PlaytimeReporter playtime,
         UnfinishedInstalls unfinished,
         GameSetup setup,
@@ -112,8 +114,12 @@ public partial class LibraryViewModel : ViewModelBase
         LocalGameState gameState,
         BoxArtIndex boxArt,
         GalaxyServiceHost galaxy,
+        RunnerPreferences runnerPreferences,
+        Problems problems,
         string installRoot)
     {
+        _runnerPreferences = runnerPreferences;
+        _problems = problems;
         _boxArt = boxArt;
         _galaxy = galaxy;
         _catalog = catalog;
@@ -127,17 +133,24 @@ public partial class LibraryViewModel : ViewModelBase
         _manifests = manifests;
         _unfinished = unfinished;
         _setup = setup;
-        _installs = new InstallJobs(downloads, unfinished, setup);
-        _cloudSaves = new CloudSaves(saveSync);
-        _sessions = new PlaySessions(playtime, _cloudSaves);
+        _installs = installs;
+        _cloudSaves = cloudSaves;
+        _sessions = sessions;
         _sessions.Ended += (_, productId) => _ = RefreshStatsAfterPlayAsync(productId);
 
         // Sessions played offline, or that GOG did not take last time, go out now.
         _ = FlushPlaytimeAsync(playtime);
 
         // The game's page may be closed by now, so the library restates what is installed itself.
-        _installs.Started += (_, job) => FindGame(job.ProductId)?.Install = job;
-        _installs.Finished += (_, _) =>
+        _installs.Started += (_, job) =>
+        {
+            if (FindGame(job.ProductId) is { } game)
+            {
+                game.Install = job;
+                job.Cover ??= game.Cover;
+            }
+        };
+        _installs.Ended += (_, _) =>
         {
             RefreshInstalledState();
             ApplyFilter();
@@ -146,17 +159,55 @@ public partial class LibraryViewModel : ViewModelBase
         _installRoot = installRoot;
     }
 
-    /// <summary>Raised when the user asks to sign out; the shell owns what happens next.</summary>
-    public event EventHandler? SignOutRequested;
-
     public ObservableCollection<GameTileViewModel> Games { get; } = [];
 
     /// <summary>Genres actually present in this library, rather than a list GOG might change.</summary>
     public ObservableCollection<string> Categories { get; } = [];
 
-    public int PlayableCount => _allGames.Count(game => game.SupportsCurrentPlatform);
+    public int PlayableCount => _allGames.Count(game => !game.IsHidden && game.SupportsCurrentPlatform);
 
-    public int FavoriteCount => _allGames.Count(game => _gameState.IsFavorite(game.Id));
+    public int FavoriteCount => _allGames.Count(game => !game.IsHidden && _gameState.IsFavorite(game.Id));
+
+    /// <summary>Every product the account owns, hidden ones included — what depot filtering needs.</summary>
+    public IReadOnlySet<long> OwnedProductIds() => _allGames.Select(game => game.Id).ToHashSet();
+
+    /// <summary>Where games are installed; Settings changes it while the app runs.</summary>
+    public string InstallRoot => _installRoot;
+
+    /// <summary>Points the library at another folder and restates what is installed there. Running
+    /// downloads keep the folder they started in.</summary>
+    public void SetInstallRoot(string root)
+    {
+        if (root == _installRoot)
+        {
+            return;
+        }
+
+        _installRoot = root;
+        _updateChecks.Clear();
+        RefreshInstalledState();
+        ApplyFilter();
+        StartCheckingForUpdates();
+    }
+
+    /// <summary>Back to the grid from a game's page.</summary>
+    public void CloseDetail()
+    {
+        Detail?.StopSlideshow();
+        Detail?.Detach();
+        Detail = null;
+        SelectedGame = null;
+    }
+
+    /// <summary>Opens a game's page by product id, from outside the grid.</summary>
+    public void OpenGame(long productId)
+    {
+        if (FindGame(productId) is { } game)
+        {
+            SelectedGame = null;
+            SelectedGame = game;
+        }
+    }
 
     public bool IsEmpty => !IsLoading && Games.Count == 0;
 
@@ -188,7 +239,8 @@ public partial class LibraryViewModel : ViewModelBase
 
         try
         {
-            var result = await _library.SyncAsync(knownChecksum);
+            // Hidden games come too: they stay out of sight, but the Hidden filter lists them.
+            var result = await _library.SyncAsync(knownChecksum, includeHidden: true);
             AccountName = result.AccountName ?? AccountName;
 
             if (result.Changed)
@@ -227,8 +279,13 @@ public partial class LibraryViewModel : ViewModelBase
         // GOG returns the library newest-purchase first; keeping the index preserves that
         // ordering, which would otherwise be lost the moment the grid sorts by title.
         _allGames.Clear();
+        var hidden = _gameState.HiddenOverrides();
         _allGames.AddRange(games
-            .Select((game, index) => new GameTileViewModel(game, _covers, _boxArt) { LibraryOrder = index }));
+            .Select((game, index) => new GameTileViewModel(game, _covers, _boxArt)
+            {
+                LibraryOrder = index,
+                IsHidden = hidden.TryGetValue(game.Id, out var choice) ? choice : game.IsHidden,
+            }));
 
         Categories.Clear();
         foreach (var category in _allGames
@@ -244,6 +301,7 @@ public partial class LibraryViewModel : ViewModelBase
         ApplyFilter();
         StartCheckingForUpdates();
         OnPropertyChanged(nameof(PlayableCount));
+        OnPropertyChanged(nameof(FavoriteCount));
         OnPropertyChanged(nameof(IsEmpty));
 
         StartLoadingCovers();
@@ -261,7 +319,7 @@ public partial class LibraryViewModel : ViewModelBase
         }
     }
 
-    public int NotInstalledCount => _allGames.Count - InstalledCount;
+    public int NotInstalledCount => _allGames.Count(game => !game.IsHidden) - InstalledCount;
 
     [RelayCommand]
     private void SetFilter(LibraryFilter filter) => Filter = filter;
@@ -343,12 +401,14 @@ public partial class LibraryViewModel : ViewModelBase
             // GOG's marker file arrives early in a download, so a game still downloading is not
             // installed yet. Tiles are rebuilt by a sync, so the running job is handed over here too.
             game.Install = _installs.Find(game.Id);
+            game.Install?.Cover ??= game.Cover;
             game.IsInstalled = game.Install is null && installed.ContainsKey(game.Id);
             game.HasUpdate = game.IsInstalled && installed[game.Id] is { } buildId &&
                              _updateChecks.TryGetValue(game.Id, out var check) && check.BuildId == buildId && check.HasUpdate;
         }
 
-        InstalledCount = _allGames.Count(game => game.IsInstalled);
+        InstalledCount = _allGames.Count(game => game.IsInstalled && !game.IsHidden);
+        HiddenCount = _allGames.Count(game => game.IsHidden);
         OnPropertyChanged(nameof(NotInstalledCount));
     }
 
@@ -394,22 +454,16 @@ public partial class LibraryViewModel : ViewModelBase
         }
 
         // Everything in the library is owned, which is exactly what depot filtering needs.
-        var owned = _allGames.Select(game => game.Id).ToHashSet();
+        var owned = OwnedProductIds();
         Detail?.StopSlideshow();
         Detail?.Detach();
         var detail = new GameDetailViewModel(
             value, _manifests, _installs, _cloudSaves, _sessions, _unfinished, _setup, _installRoot, owned, _embed, _covers, _stats, _tokens,
-            _runnerPreferences, _catalog, _gameState, _galaxy);
+            _runnerPreferences, _catalog, _gameState, _galaxy, _problems);
 
         // Closed directly rather than through the selection, which may already be empty — the game
         // can drop out of the grid while its page is open (installing it under "Not installed").
-        detail.BackRequested += (_, _) =>
-        {
-            Detail?.StopSlideshow();
-            Detail?.Detach();
-            Detail = null;
-            SelectedGame = null;
-        };
+        detail.BackRequested += (_, _) => CloseDetail();
 
         // Starting a game moves it to the front of "Recently played".
         detail.Played += (_, _) =>
@@ -422,6 +476,15 @@ public partial class LibraryViewModel : ViewModelBase
 
         detail.FavoriteChanged += (_, _) =>
         {
+            OnPropertyChanged(nameof(FavoriteCount));
+            ApplyFilter();
+        };
+
+        // Hiding a game takes it out of every filter but Hidden; its page stays open meanwhile.
+        detail.HiddenChanged += (_, _) =>
+        {
+            RefreshInstalledState();
+            OnPropertyChanged(nameof(PlayableCount));
             OnPropertyChanged(nameof(FavoriteCount));
             ApplyFilter();
         };
@@ -439,38 +502,23 @@ public partial class LibraryViewModel : ViewModelBase
         _ = detail.LoadAsync();
     }
 
-    [RelayCommand]
-    private void ConfirmSignOut() => IsConfirmingSignOut = true;
-
-    [RelayCommand]
-    private void CancelSignOut() => IsConfirmingSignOut = false;
-
     /// <summary>
-    /// Signing out only forgets the stored credentials — installed games stay where they are.
-    /// </summary>
-    [RelayCommand]
-    private void SignOut()
-    {
-        IsConfirmingSignOut = false;
-        SignOutRequested?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>
-    /// Cancels the library-wide cover and stats loading, and any install. Called by the shell when
-    /// this page is being left for sign-in, so hundreds of queued requests do not keep running
-    /// against a session that is gone. An interrupted install resumes when it is started again.
+    /// Cancels the library-wide cover and stats loading. Called by the shell when this page is being
+    /// left for sign-in, so hundreds of queued requests do not keep running against a session that
+    /// is gone. Downloads belong to the home screen, which stops them itself.
     /// </summary>
     public void StopBackgroundWork()
     {
         _coverLoading?.Cancel();
         _statsLoading?.Cancel();
         _updateChecking?.Cancel();
-        _installs.CancelAll();
     }
 
     private void ApplyFilter()
     {
-        var matches = _allGames.Where(game => Filter switch
+        // Hidden games show only under Hidden, and nowhere else — search included.
+        var matches = _allGames.Where(game => Filter == LibraryFilter.Hidden ? game.IsHidden : !game.IsHidden);
+        matches = matches.Where(game => Filter switch
         {
             LibraryFilter.Installed => game.IsInstalled,
             LibraryFilter.NotInstalled => !game.IsInstalled,
@@ -545,6 +593,9 @@ public partial class LibraryViewModel : ViewModelBase
         try
         {
             await game.LoadCoverAsync(token);
+
+            // A download restored after a restart joined the queue before covers existed.
+            game.Install?.Cover ??= game.Cover;
         }
         catch (OperationCanceledException)
         {

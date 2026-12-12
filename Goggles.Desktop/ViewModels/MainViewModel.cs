@@ -2,12 +2,14 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Goggles.Core;
 using Goggles.Core.Galaxy;
+using Goggles.Core.Settings;
 using Goggles.Desktop.Services;
 
 namespace Goggles.Desktop.ViewModels;
 
 /// <summary>
-/// The shell: shows sign-in until there are credentials, then the library.
+/// The shell: shows sign-in until there are credentials, then the home screen; and the error screen
+/// over either when something goes wrong.
 /// </summary>
 public partial class MainViewModel : ViewModelBase
 {
@@ -16,6 +18,7 @@ public partial class MainViewModel : ViewModelBase
     private readonly GogSession _session;
     private readonly CoverImageCache _covers;
     private readonly GalaxyServiceHost _galaxy;
+    private readonly AppSettingsStore _settings;
 
     /// <summary>
     /// Set while a sign-out is in progress, so the burst of <see cref="Core.Api.Auth.AuthService.SignInRequired"/>
@@ -26,11 +29,21 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial ViewModelBase? CurrentPage { get; set; }
 
-    public MainViewModel(GogSession session, CoverImageCache covers, GalaxyServiceHost galaxy)
+    /// <summary>The error screen's state, shown over whichever page is current.</summary>
+    public Problems Problems { get; }
+
+    public MainViewModel(
+        GogSession session,
+        CoverImageCache covers,
+        GalaxyServiceHost galaxy,
+        AppSettingsStore settings,
+        Problems problems)
     {
         _session = session;
         _covers = covers;
         _galaxy = galaxy;
+        _settings = settings;
+        Problems = problems;
 
         // One subscription for the whole app, rather than every screen catching its own auth
         // failures: whichever request first finds the session rejected, the answer is the same.
@@ -62,31 +75,13 @@ public partial class MainViewModel : ViewModelBase
 
     private async Task ShowLibraryAsync()
     {
-        var library = new LibraryViewModel(
-            _session.Library,
-            _session.LibraryCache,
-            _session.Embed,
-            _covers,
-            _session.Stats,
-            _session.Tokens,
-            _session.Manifests,
-            _session.Downloads,
-            _session.SaveSync,
-            _session.Playtime,
-            _session.UnfinishedInstalls,
-            _session.Setup,
-            _session.Catalog,
-            _session.GameState,
-            _session.BoxArt,
-            _galaxy,
-            DefaultInstallRoot);
-
-        library.SignOutRequested += async (_, _) => await SignOutAsync();
-        CurrentPage = library;
+        var home = new HomeViewModel(_session, _covers, _galaxy, _settings, Problems);
+        home.SignOutRequested += async (_, _) => await SignOutAsync();
+        CurrentPage = home;
 
         // Through the command rather than RefreshAsync directly, so the Refresh button stays
         // disabled until this first sync finishes instead of starting a second one alongside it.
-        await library.RefreshCommand.ExecuteAsync(null);
+        await home.Library.RefreshCommand.ExecuteAsync(null);
     }
 
     /// <summary>
@@ -97,7 +92,7 @@ public partial class MainViewModel : ViewModelBase
     private void OnSignInRequired(object? sender, EventArgs e) =>
         Dispatcher.UIThread.Post(async () =>
         {
-            if (_isSigningOut || CurrentPage is not LibraryViewModel)
+            if (_isSigningOut || CurrentPage is not HomeViewModel)
             {
                 return;
             }
@@ -119,9 +114,9 @@ public partial class MainViewModel : ViewModelBase
         _isSigningOut = true;
         try
         {
-            if (CurrentPage is LibraryViewModel library)
+            if (CurrentPage is HomeViewModel home)
             {
-                library.StopBackgroundWork();
+                home.StopBackgroundWork();
             }
 
             // The service answers games as the signed-in user; the next account must not inherit it.
@@ -137,10 +132,4 @@ public partial class MainViewModel : ViewModelBase
             _isSigningOut = false;
         }
     }
-
-    /// <summary>Where games land. A configurable library folder is a settings screen away.</summary>
-    private static string DefaultInstallRoot => System.IO.Path.Combine(
-        System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile),
-        "Games",
-        "Goggles");
 }

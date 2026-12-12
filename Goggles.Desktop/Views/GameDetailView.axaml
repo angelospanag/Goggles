@@ -45,7 +45,7 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Background" Value="#CC1E2125" />
+            <Setter Property="Background" Value="#CC282436" />
         </Style>
         <Style Selector="Button.action">
             <Setter Property="Height" Value="44" />
@@ -56,7 +56,7 @@
             <Setter Property="CornerRadius" Value="8" />
         </Style>
         <Style Selector="Button.action:not(.accent)">
-            <Setter Property="Background" Value="#CC1E2125" />
+            <Setter Property="Background" Value="#CC282436" />
         </Style>
 
         <Style Selector="Button.link">
@@ -75,7 +75,7 @@
             <Setter Property="Padding" Value="12,5" />
         </Style>
         <Style Selector="Border.chip.platform">
-            <Setter Property="Background" Value="#E6101214" />
+            <Setter Property="Background" Value="#E614121C" />
         </Style>
 
         <!-- Label/value rows in the Info, Installation and System requirements tabs. -->
@@ -126,7 +126,7 @@
 
     <!-- The page is always dark, like the store art behind it, whatever the system theme. -->
     <ThemeVariantScope RequestedThemeVariant="Dark">
-        <Panel Background="#101214">
+        <Panel Background="#14121C">
 
             <!-- Backdrop: the game's art, fixed while the page scrolls over it. -->
             <!-- GOG's art is a 2560×670 banner stretched to the window's height, several times over on
@@ -142,9 +142,9 @@
             <Border>
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                        <GradientStop Offset="0" Color="#A0101214" />
-                        <GradientStop Offset="0.55" Color="#D8101214" />
-                        <GradientStop Offset="1" Color="#F5101214" />
+                        <GradientStop Offset="0" Color="#9014121C" />
+                        <GradientStop Offset="0.55" Color="#D814121C" />
+                        <GradientStop Offset="1" Color="#F514121C" />
                     </LinearGradientBrush>
                 </Border.Background>
             </Border>
@@ -230,7 +230,22 @@
                                     </Button.IsVisible>
                                 </Button>
                                 <Button Classes="action"
+                                        Content="❚❚  Pause"
+                                        Command="{Binding PauseCommand}">
+                                    <Button.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                            <Binding Path="IsDownloading" />
+                                            <Binding Path="!IsPaused" />
+                                        </MultiBinding>
+                                    </Button.IsVisible>
+                                </Button>
+                                <Button Classes="action accent"
+                                        Content="▶  Resume"
+                                        Command="{Binding ResumeCommand}"
+                                        IsVisible="{Binding IsPaused}" />
+                                <Button Classes="action"
                                         Content="Cancel"
+                                        ToolTip.Tip="Stop and leave the queue; the files stay, and installing again picks up from them"
                                         Command="{Binding CancelCommand}"
                                         IsVisible="{Binding IsDownloading}" />
                                 <Button Classes="action"
@@ -263,6 +278,9 @@
                                                     </Style>
                                                 </MenuItem.Styles>
                                             </MenuItem>
+                                            <MenuItem Header="Restore saves…"
+                                                      Command="{Binding OpenRestoreCommand}"
+                                                      IsVisible="{Binding CanSyncSaves}" />
                                             <MenuItem Header="Open last log"
                                                       Command="{Binding OpenLogCommand}"
                                                       IsVisible="{Binding HasLog}" />
@@ -270,6 +288,7 @@
                                                       Command="{Binding ConfirmUninstallCommand}"
                                                       IsVisible="{Binding WasInstalledBefore}"
                                                       IsEnabled="{Binding !IsDownloading}" />
+                                            <MenuItem Header="{Binding HideMenuText}" Command="{Binding ToggleHiddenCommand}" />
                                             <Separator />
                                             <MenuItem Header="Store page" Command="{Binding OpenStorePageCommand}" />
                                             <MenuItem Header="Forum"
@@ -325,6 +344,18 @@
                                        Opacity="0.8"
                                        Text="This is a Windows game. Install CrossOver or Wine to play it on this computer." />
 
+                            <!-- Before Play rather than after: without Rosetta all the game says is "Bad CPU type". -->
+                            <Border Classes="warning" IsVisible="{Binding RosettaWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{Binding RosettaWarning}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                    <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.85">
+                                        <Run Text="Install it from Terminal with" />
+                                        <Run Text="{Binding RosettaCommand}" FontFamily="Menlo, Consolas, monospace" />
+                                    </TextBlock>
+                                    <Button Classes="textLink" Content="Copy the command" Command="{Binding CopyRosettaCommandCommand}" />
+                                </StackPanel>
+                            </Border>
+
                             <!-- Uninstall is destructive, so it asks first rather than opening a dialog. -->
                             <StackPanel Spacing="8" IsVisible="{Binding IsConfirmingUninstall}">
                                 <TextBlock TextWrapping="Wrap">
@@ -341,7 +372,10 @@
                             <StackPanel Spacing="6" IsVisible="{Binding ProgressText, Converter={x:Static ObjectConverters.IsNotNull}}">
                                 <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}" Height="6"
                                              IsVisible="{Binding IsDownloading}" />
-                                <SelectableTextBlock Text="{Binding ProgressText}" FontSize="12" Opacity="0.8" TextWrapping="Wrap" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <SelectableTextBlock Text="{Binding ProgressText}" FontSize="12" Opacity="0.8" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="1" Text="{Binding SpeedText}" FontSize="12" FontWeight="SemiBold" Opacity="0.85" />
+                                </Grid>
                             </StackPanel>
 
                             <TextBlock Text="{Binding Error}"
@@ -388,9 +422,18 @@
                             <Border CornerRadius="10" ClipToBounds="True" Background="#40000000">
                                 <controls:AspectRatioDecorator Ratio="0.5625">
                                     <Panel>
-                                        <Image Source="{Binding LargeScreenshot}"
-                                               Stretch="UniformToFill"
-                                               RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                        <Button Classes="bare"
+                                                HorizontalAlignment="Stretch"
+                                                VerticalAlignment="Stretch"
+                                                HorizontalContentAlignment="Stretch"
+                                                VerticalContentAlignment="Stretch"
+                                                Cursor="Hand"
+                                                ToolTip.Tip="View full size"
+                                                Command="{Binding OpenViewerCommand}">
+                                            <Image Source="{Binding LargeScreenshot}"
+                                                   Stretch="UniformToFill"
+                                                   RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                        </Button>
                                         <Button Classes="icon"
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Bottom"
@@ -428,7 +471,7 @@
                     </Grid>
 
                     <!-- Tabbed panel. -->
-                    <Border Background="#B3181B1F" CornerRadius="12" Padding="36,16,36,32">
+                    <Border Background="#B31E1B29" CornerRadius="12" Padding="36,16,36,32">
                         <StackPanel Spacing="20">
 
                             <Border BorderBrush="#26FFFFFF" BorderThickness="0,0,0,1">
@@ -684,7 +727,7 @@
                                         </ItemsControl.Styles>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:AchievementProgressItem">
-                                                <Border Background="#E6252A2E" CornerRadius="10" Padding="18,16" Margin="0,0,16,16"
+                                                <Border Background="#E6282436" CornerRadius="10" Padding="18,16" Margin="0,0,16,16"
                                                         Classes.locked="{Binding !IsUnlocked}">
                                                     <Grid ColumnDefinitions="72,*" ColumnSpacing="18">
                                                         <Border Grid.Column="0" Width="72" Height="72" CornerRadius="8"
@@ -824,6 +867,92 @@
 
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- Screenshot viewer: the 1600 px rendition, filling the window. -->
+            <Panel IsVisible="{Binding IsViewerOpen}" Background="#F00A0810">
+                <Button Classes="bare"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                        Command="{Binding CloseViewerCommand}" />
+                <Image Source="{Binding ViewerImage}"
+                       Stretch="Uniform"
+                       Margin="72,56"
+                       IsHitTestVisible="False"
+                       RenderOptions.BitmapInterpolationMode="HighQuality" />
+                <Button Classes="round" Content="‹" FontSize="22" Width="48" Height="48"
+                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14"
+                        ToolTip.Tip="Previous (←)"
+                        Command="{Binding PreviousInViewerCommand}" />
+                <Button Classes="round" Content="›" FontSize="22" Width="48" Height="48"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="14"
+                        ToolTip.Tip="Next (→)"
+                        Command="{Binding NextInViewerCommand}" />
+                <StackPanel Orientation="Horizontal" Spacing="14"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="18">
+                    <TextBlock Text="{Binding ViewerPosition}" VerticalAlignment="Center" Opacity="0.75" />
+                    <Button Classes="round" Content="✕" ToolTip.Tip="Close (Esc)" Command="{Binding CloseViewerCommand}" />
+                </StackPanel>
+            </Panel>
+
+            <!-- Restore saves: the snapshots, newest first, each restorable after a confirmation. -->
+            <Panel IsVisible="{Binding IsRestoreOpen}" Background="#B30A0810">
+                <Button Classes="bare" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                        Command="{Binding CloseRestoreCommand}" />
+                <Border Classes="card" MaxWidth="620" MaxHeight="560" Margin="32"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        BoxShadow="0 18 60 0 #66000000">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,14">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="cardTitle" FontSize="20" Text="Restore saves" />
+                                <Button Grid.Column="1" Classes="round" Content="✕" Command="{Binding CloseRestoreCommand}" />
+                            </Grid>
+                            <TextBlock Classes="hint"
+                                       Text="Snapshots of this game's saves on this computer, taken around each sync. Restoring keeps a snapshot of what is there now, so it can be undone; the restored files go up to the cloud at the next sync." />
+                        </StackPanel>
+
+                        <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,14,0,0"
+                                    IsVisible="{Binding IsConfirmingRestore}">
+                            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold">
+                                <Run Text="Put back the saves from" />
+                                <Run Text="{Binding PendingRestore.When, FallbackValue=''}" />
+                                <Run Text="?" />
+                            </TextBlock>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Classes="accent" Content="Restore" Command="{Binding RestoreCommand}" />
+                                <Button Content="Keep what is there" Command="{Binding CancelRestoreCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Panel>
+                            <TextBlock Classes="hint" IsVisible="{Binding HasNoSnapshots}"
+                                       Text="No snapshots yet. One is taken the first time a sync changes this game's saves." />
+                            <ScrollViewer>
+                                <ItemsControl ItemsSource="{Binding Snapshots}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SaveSnapshotItem">
+                                            <Border Classes="row">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{Binding When}" FontWeight="SemiBold" />
+                                                        <TextBlock FontSize="12" Opacity="0.65">
+                                                            <Run Text="{Binding Reason}" />
+                                                            <Run Text="·" />
+                                                            <Run Text="{Binding Contents}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1" Content="Restore…" VerticalAlignment="Center"
+                                                            Command="{Binding $parent[UserControl].((vm:GameDetailViewModel)DataContext).AskRestoreCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Panel>
+                    </DockPanel>
+                </Border>
+            </Panel>
         </Panel>
     </ThemeVariantScope>
 
