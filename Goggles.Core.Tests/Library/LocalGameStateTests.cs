@@ -64,4 +64,33 @@ public class LocalGameStateTests : IDisposable
         state.SetFavorite(1, true);
         Assert.True(new LocalGameState(FilePath).IsFavorite(1));
     }
+
+    [Fact]
+    public void Games_follow_gog_until_the_user_hides_or_shows_one()
+    {
+        var state = new LocalGameState(FilePath);
+
+        Assert.False(state.IsHidden(1, hiddenOnGog: false));
+        Assert.True(state.IsHidden(2, hiddenOnGog: true));
+
+        state.SetHidden(1, hidden: true, hiddenOnGog: false);
+        state.SetHidden(2, hidden: false, hiddenOnGog: true);
+
+        var reopened = new LocalGameState(FilePath);
+        Assert.True(reopened.IsHidden(1, hiddenOnGog: false));
+        Assert.False(reopened.IsHidden(2, hiddenOnGog: true));
+    }
+
+    [Fact]
+    public void Agreeing_with_gog_again_forgets_the_override()
+    {
+        var state = new LocalGameState(FilePath);
+        state.SetHidden(1, hidden: true, hiddenOnGog: false);
+        state.SetHidden(1, hidden: false, hiddenOnGog: false);
+
+        Assert.Empty(state.HiddenOverrides());
+
+        // So a game later hidden on GOG's website is hidden here too.
+        Assert.True(state.IsHidden(1, hiddenOnGog: true));
+    }
 }

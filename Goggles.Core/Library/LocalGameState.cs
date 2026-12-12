@@ -4,7 +4,8 @@ namespace Goggles.Core.Library;
 
 /// <summary>
 /// What Goggles knows about games that GOG does not keep: which ones the user marked as favourites,
-/// and when each was last started from here. Stored as a small JSON file beside the tokens.
+/// which they hid or brought back from GOG's hidden list, and when each was last started from here.
+/// Stored as a small JSON file beside the tokens.
 /// </summary>
 /// <remarks>
 /// GOG's sessions endpoint reports only a total (<c>{"time_sum": 571}</c>, confirmed live), so
@@ -81,6 +82,43 @@ public sealed class LocalGameState
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="productId"/> is hidden from the library: the user's own choice if they
+    /// made one here, otherwise GOG's (<paramref name="hiddenOnGog"/>). Hiding is kept locally rather
+    /// than sent to GOG, whose endpoint for it is undocumented; a game hidden on GOG's website arrives
+    /// hidden, and can be shown here without touching the account.
+    /// </summary>
+    public bool IsHidden(long productId, bool hiddenOnGog)
+    {
+        lock (_gate)
+        {
+            return Load().Hidden.TryGetValue(productId, out var hidden) ? hidden : hiddenOnGog;
+        }
+    }
+
+    /// <summary>Every choice made here, read once — for filtering a whole library.</summary>
+    public IReadOnlyDictionary<long, bool> HiddenOverrides()
+    {
+        lock (_gate)
+        {
+            return new Dictionary<long, bool>(Load().Hidden);
+        }
+    }
+
+    /// <summary>Hides or shows a game. Matching GOG's own flag forgets the override, so a later change
+    /// on GOG's website is followed again.</summary>
+    public void SetHidden(long productId, bool hidden, bool hiddenOnGog) => Update(stored =>
+    {
+        if (hidden == hiddenOnGog)
+        {
+            stored.Hidden.Remove(productId);
+        }
+        else
+        {
+            stored.Hidden[productId] = hidden;
+        }
+    });
+
     /// <summary>Records that <paramref name="productId"/> was started now.</summary>
     public void RecordPlayed(long productId) => Update(stored => stored.LastPlayed[productId] = _time.GetUtcNow());
 
@@ -132,5 +170,8 @@ public sealed class LocalGameState
         public HashSet<long> Favorites { get; set; } = [];
 
         public Dictionary<long, DateTimeOffset> LastPlayed { get; set; } = [];
+
+        /// <summary>Only games whose state differs from GOG's: true hides one, false shows one GOG hides.</summary>
+        public Dictionary<long, bool> Hidden { get; set; } = [];
     }
 }
