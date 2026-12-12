@@ -84,7 +84,10 @@ public sealed class SaveSyncServiceTests : IDisposable
         Assert.Equal([Name], result.Downloaded);
         Assert.Equal("from the other machine", File.ReadAllText(SavePath));
         Assert.Equal(Then.UtcDateTime, File.GetLastWriteTimeUtc(SavePath));
-        Assert.Null(result.BackupDirectory);
+
+        // Nothing was here to lose, so there is no "before"; the "after" holds the downloaded save.
+        Assert.Null(result.SnapshotBefore);
+        Assert.Equal("After sync", Assert.Single(_service.ListSnapshots(Request(), UserId)).Reason);
     }
 
     [Fact]
@@ -143,7 +146,7 @@ public sealed class SaveSyncServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Keeping_the_cloud_copy_backs_the_local_one_up_first()
+    public async Task Keeping_the_cloud_copy_can_be_undone()
     {
         WriteLocal("mine", Then);
         _cloud.Seed(Name, Encoding.UTF8.GetBytes("theirs"), Then);
@@ -152,8 +155,42 @@ public sealed class SaveSyncServiceTests : IDisposable
 
         Assert.Equal([Name], result.Downloaded);
         Assert.Equal("theirs", File.ReadAllText(SavePath));
-        Assert.NotNull(result.BackupDirectory);
-        Assert.Equal("mine", File.ReadAllText(Path.Combine(result.BackupDirectory, "saves", "SaveGame.dat")));
+        var before = Assert.IsType<SaveSnapshot>(result.SnapshotBefore);
+
+        var restored = await _service.RestoreSnapshotAsync(Request(), UserId, before.Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, restored);
+        Assert.Equal("mine", File.ReadAllText(SavePath));
+        Assert.Equal(Then.UtcDateTime, File.GetLastWriteTimeUtc(SavePath));
+    }
+
+    [Fact]
+    public async Task A_restored_save_goes_up_at_the_next_sync()
+    {
+        WriteLocal("lap 1", Then);
+        await SyncAsync();
+        WriteLocal("lap 2, ruined", Then.AddDays(1));
+        await SyncAsync();
+
+        var lap1 = _service.ListSnapshots(Request(), UserId)
+            .First(snapshot => snapshot.Files.Single().Size == "lap 1".Length);
+        await _service.RestoreSnapshotAsync(Request(), UserId, lap1.Id, TestContext.Current.CancellationToken);
+        var result = await SyncAsync();
+
+        Assert.Equal([Name], result.Uploaded);
+        Assert.Equal("lap 1", Encoding.UTF8.GetString(FakeCloudStorage.Inflate(_cloud.Objects[Name].Stored)));
+    }
+
+    [Fact]
+    public async Task A_sync_that_changes_nothing_takes_no_snapshot()
+    {
+        WriteLocal("lap 1", Then);
+        await SyncAsync();
+        var snapshots = _service.ListSnapshots(Request(), UserId).Count;
+
+        await SyncAsync();
+
+        Assert.Equal(snapshots, _service.ListSnapshots(Request(), UserId).Count);
     }
 
     [Fact]
@@ -249,6 +286,14 @@ public sealed class SaveSyncServiceTests : IDisposable
     }
 
     private Task<SaveSyncResult> SyncAsync() => SyncAsync(null);
+
+    private SaveSyncRequest Request() => new()
+    {
+        ClientId = ClientId,
+        ClientSecret = "secret",
+        Os = "osx",
+        Locations = SaveLocationResolver.ForMac("/Games/game.app", _home),
+    };
 
     private Task<SaveSyncResult> SyncAsync(SaveConflictChoice? conflicts) => _service.SyncAsync(
         new SaveSyncRequest

@@ -102,9 +102,9 @@ public sealed class CloudSaves(SaveSyncService service)
             summary += $" ({result.UnresolvedLocations.Count} save location(s) have no folder on this computer)";
         }
 
-        if (result.BackupDirectory is { } backups)
+        if (result.SnapshotBefore is not null)
         {
-            summary += $". The saves it replaced are in {backups}";
+            summary += ". The saves it replaced can be restored from Restore saves";
         }
 
         return summary;
