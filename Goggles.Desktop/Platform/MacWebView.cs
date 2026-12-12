@@ -55,29 +55,27 @@ public sealed class MacWebView : NativeControlHost
         }
     }
 
-    /// <summary>
-    /// Presents the web view as Safari.
-    /// </summary>
-    /// <remarks>
-    /// GOG is more inclined to serve a CAPTCHA to a user agent it does not recognise, and a CAPTCHA
-    /// is the one thing an embedded browser handles badly.
-    /// </remarks>
-    public void UseSafariUserAgent()
-    {
-        if (_webView == IntPtr.Zero)
-        {
-            return;
-        }
-
-        const string safari =
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 " +
-            "(KHTML, like Gecko) Version/17.4 Safari/605.1.15";
-
-        Send(_webView, Selector("setCustomUserAgent:"), NsString(safari));
-    }
-
     private static IntPtr NsString(string value) =>
         SendString(GetClass("NSString"), Selector("stringWithUTF8String:"), value);
+
+    /// <summary>
+    /// The part of Safari's user agent that follows WebKit's — <c>Version/26.1 Safari/605.1.15</c> —
+    /// with the version of the Safari installed on this Mac, which ships with the same WebKit this
+    /// view runs. Null if Safari cannot be found, leaving WebKit's user agent as it is.
+    /// </summary>
+    private static string? SafariApplicationName()
+    {
+        var bundle = Send(GetClass("NSBundle"), Selector("bundleWithPath:"), NsString("/Applications/Safari.app"));
+        if (bundle == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        var version = ReadString(Send(bundle, Selector("objectForInfoDictionaryKey:"), NsString("CFBundleShortVersionString")));
+
+        // Safari froze its own token at 605.1.15 years ago; it no longer tracks the WebKit build.
+        return string.IsNullOrWhiteSpace(version) ? null : $"Version/{version} Safari/605.1.15";
+    }
 
     public void Navigate(Uri url)
     {
@@ -126,6 +124,16 @@ public sealed class MacWebView : NativeControlHost
         var configuration = Send(Send(GetClass("WKWebViewConfiguration"), Selector("alloc")), Selector("init"));
         Send(configuration, Selector("setWebsiteDataStore:"),
             Send(GetClass("WKWebsiteDataStore"), Selector("nonPersistentDataStore")));
+
+        // Identify as Safari the way Safari itself does: WebKit's own user agent with Safari's
+        // product token appended. GOG serves a CAPTCHA more readily to a browser it does not
+        // recognise, but a whole user agent made up here drifts from the engine actually running
+        // it, and GOG's login now sits behind a Cloudflare check that refuses that mismatch —
+        // Heroic's GOG sign-in broke on exactly that (2.22.4 removed its custom user agent).
+        if (SafariApplicationName() is { } applicationName)
+        {
+            Send(configuration, Selector("setApplicationNameForUserAgent:"), NsString(applicationName));
+        }
 
         _webView = SendRectAndObject(
             Send(GetClass("WKWebView"), Selector("alloc")),

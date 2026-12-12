@@ -623,8 +623,11 @@ Three things that cost an evening and are easy to hit again:
   menu's key equivalents before the focused view sees them, and Avalonia provides no Edit menu.
   `MacEditMenu` builds one with AppKit directly — Avalonia's own `NativeMenu` did not work — and
   appends it to the existing menu bar, with nil targets so actions walk the responder chain.
-- The web view claims Safari's user agent, because GOG serves a CAPTCHA more readily to one it does
-  not recognise, and a CAPTCHA is the thing an embedded browser handles worst.
+- The web view identifies as Safari, because GOG serves a CAPTCHA more readily to a browser it does
+  not recognise, and a CAPTCHA is the thing an embedded browser handles worst. It does so the way
+  Safari does — WebKit's own user agent plus `applicationNameForUserAgent` = `Version/<installed
+  Safari> Safari/605.1.15` — never a whole made-up string: GOG's login sits behind a Cloudflare check
+  that refuses a user agent at odds with the engine, which broke Heroic's GOG sign-in (2.22.4).
 
 Download engine notes: chunks are verified on both sides of decompression before touching disk;
 resume works by re-hashing chunk ranges of pre-existing files rather than keeping a state file, so
