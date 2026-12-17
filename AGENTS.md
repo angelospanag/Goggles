@@ -416,17 +416,17 @@ record in any other format is ignored, so the next sync compares the files as a 
 - **Nothing in it is run.** `support/postinst.sh` only joins files GOG split for their size
   (`X.split00`, `X.split01`…, listed in `support/split_files*`), and `linux.join` does that.
 
-`linux.Installers` presents an installer as a `manifest.Build` of one file, so the page and the queue
-treat it like any other; `jobs` sends it to `Installers` by its platform. It goes to
-`<title> - Linux`, so never into the Windows build's folder, and **the info file is written last**, so
-these installs need no `install.Unfinished` record, and uninstalling one leaves any record of an
+`linux.Installers` presents an installer as a `manifest.Build` of one file, so the page and the
+queue treat it like any other; `jobs` sends it to `Installers` by its platform. It goes to `<title>
+- Linux`, so never into the Windows build's folder, and **the info file is written last**, so these
+installs need no `install.Unfinished` record, and uninstalling one leaves any record of an
 unfinished Windows build alone. A game has one version installed at a time: the choice only shows
-while none is. `goggles-files.json` lists what the installer put
-there, so an update knows what to delete and leaves everything else. On Linux, a game with both
-versions gets a choice, kept in `games.json`; what is installed decides first (`platform` in
-`library.go`). The build has no Galaxy `clientId`/`clientSecret`, so these versions get no cloud-save
-sync; whether their Galaxy SDK reaches the service for achievements is untried. Confirmed with Absolute Drift through the CLI (`download -os linux`); playing one, and
-joining a real split file, is not.
+while none is. `goggles-files.json` lists what the installer put there, so an update knows what to
+delete and leaves everything else. On Linux, a game with both versions gets a choice, kept in
+`games.json`; what is installed decides first (`platform` in `library.go`). The build has no Galaxy
+`clientId`/`clientSecret`, so these versions get no cloud-save sync; whether their Galaxy SDK
+reaches the service for achievements is untried. Confirmed with Absolute Drift through the CLI
+(`download -os linux`); playing one, and joining a real split file, is not.
 
 ### Extras and DLC (captured, not documented)
 
