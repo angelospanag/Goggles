@@ -35,7 +35,8 @@ type Client struct {
 // New returns a client that sends its requests through c, which signs them.
 func New(c *http.Client) *Client { return &Client{http: c} }
 
-// Builds lists a product's builds for os ("windows", "osx" or "linux"), all branches, newest first.
+// Builds lists a product's builds for os ("windows" or "osx"), all branches, newest first. GOG
+// answers 404 for "linux", whatever the product.
 func (c *Client) Builds(ctx context.Context, productID int64, os string) (BuildList, error) {
 	u := fmt.Sprintf(
 		"%s/products/%d/os/%s/builds?generation=%d",

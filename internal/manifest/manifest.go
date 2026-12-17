@@ -106,7 +106,7 @@ type Chunk struct {
 
 // Options select a build and its depots.
 type Options struct {
-	// OS is "windows", "osx" or "linux".
+	// OS is "windows" or "osx"; GOG has no "linux" builds.
 	OS string
 	// Branch is "" for the default, public branch.
 	Branch string

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -109,7 +110,7 @@ func newGamePage(h *home, t *tile) *gamePage {
 		last = ago(at, time.Now())
 	}
 	p := &gamePage{
-		h: h, t: t, os: buildOS(t.Platforms), ctx: ctx, cancel: cancel,
+		h: h, t: t, os: buildOS(runtime.GOOS, t.Platforms), ctx: ctx, cancel: cancel,
 		tab:         ui.NewSignal(infoTab),
 		hero:        ui.NewSignal(""),
 		resolving:   ui.NewSignal(true),
@@ -239,6 +240,11 @@ func (p *gamePage) chooseRunner(id string) {
 
 // resolve resolves the build so the page can say what installing costs, then looks at the install.
 func (p *gamePage) resolve(owned map[int64]bool) {
+	if p.os == "linux" {
+		// GOG has no Linux builds: linuxNote says so, rather than the 404 asking would bring.
+		p.h.post(func() { p.resolving.Set(false) })
+		return
+	}
 	s := p.h.app.s
 	b, err := s.Manifests.Resolve(p.ctx, p.t.ID, manifest.Options{OS: p.os, Owned: owned})
 	var path string

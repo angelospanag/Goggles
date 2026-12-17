@@ -16,8 +16,8 @@ A fast, native, cross-platform client for [GOG.com](https://www.gog.com) — wri
 [mygo](https://mygo.run)'s native UI, and built from scratch down to the download and manifest engine.
 
 > **Status: early.** Goggles has been tested on macOS and Windows against the real GOG API: the
-> library, downloading, updating and playing games, cloud saves, achievements and stats. The Linux
-> build compiles but has not been run.
+> library, downloading, updating and playing games, cloud saves, achievements and stats. It also runs
+> and installs games on Linux (Ubuntu 26.04, ARM), but playing them there has yet to be tried.
 
 <table>
   <tr>
@@ -115,10 +115,13 @@ of version control.
 Many GOG games only ship for Windows. Goggles can run them through a compatibility layer you already
 have installed — much like Heroic's per-game "Wine version":
 
-- **[CrossOver](https://www.codeweavers.com/crossover)** — every bottle you have is offered
+- **[CrossOver](https://www.codeweavers.com/crossover)** (on macOS) — every bottle you have is offered
   separately, so different games can live in different bottles.
 - **Wine** — any `wine` on your `PATH`, from Homebrew, or from the Wine Stable / Devel / Staging
   app bundles. Goggles keeps its own prefix for it, in its data folder.
+
+On Linux, Goggles installs a game's Windows version even when there is a Linux one, which GOG offers
+only as an offline installer. Games with no Windows version can't be installed there yet.
 
 Install the Windows build as usual, then pick a runner with **⚙** on the game's page and press Play.
 Each game remembers its own choice, and new games start with the default from Settings, or the last
@@ -215,7 +218,8 @@ learned about GOG's undocumented APIs.
 - [x] Cloud saves compatible with GOG Galaxy, with snapshots to restore from
 - [x] Achievements, stats and play time reported to GOG
 - [x] Tested on macOS and Windows against the real GOG
-- [ ] Run on Linux
+- [x] Run on Linux
+- [ ] Install and play games' Linux versions, which GOG offers only as offline installers
 - [ ] Dependencies and redistributables (DirectX, Visual C++ runtimes)
 - [ ] Older games that only have generation 1 builds
 - [ ] Delta patching with GOG's own patch files

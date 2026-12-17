@@ -13,6 +13,7 @@ import (
 
 	"github.com/angelospanag/goggles/internal/download"
 	"github.com/angelospanag/goggles/internal/gog/auth"
+	"github.com/angelospanag/goggles/internal/launch"
 	"github.com/angelospanag/goggles/internal/library"
 	"github.com/angelospanag/goggles/internal/manifest"
 	"github.com/angelospanag/goggles/internal/session"
@@ -287,6 +288,12 @@ func (at *appTest) openPage(title string, b manifest.Build) (*gamePage, fakeEngi
 	p := h.library.page.Peek()
 	at.eventually("gave up resolving", func() bool { return !p.resolving.Peek() })
 	b.Platform = p.os
+	if p.needsRunner() {
+		// On Linux the page installs the Windows build, which plays only with a runner.
+		wine := launch.Wine{Binary: "wine", WinePrefix: at.s.WinePrefix}
+		p.runners.Set([]launch.Runner{wine})
+		p.runnerID.Set(wine.ID())
+	}
 	p.build.Set(&b)
 	p.path.Set(filepath.Join(at.s.Dir, "Games", b.InstallDirectory))
 	p.err.Set("")
@@ -394,6 +401,56 @@ func TestAnOpenPageAfterADownloadThatDidNotFinish(t *testing.T) {
 			}
 		})
 	}
+}
+
+// GOG has no Linux builds, so nothing but a game's other versions can be installed.
+func TestThePlatformInstalled(t *testing.T) {
+	const win, mac, linux = library.Windows, library.Mac, library.Linux
+	const only, too = "GOG offers this game's Linux version only as", "GOG has a Linux version too"
+	for _, tt := range []struct {
+		goos      string
+		platforms library.Platforms
+		want      string
+		note      string
+	}{
+		{"linux", win | mac | linux, "windows", too},
+		{"linux", win | linux, "windows", too},
+		{"linux", win | mac, "windows", ""},
+		{"linux", mac | linux, "linux", only},
+		{"linux", linux, "linux", only},
+		{"darwin", win | mac | linux, "osx", ""},
+		{"darwin", win | linux, "windows", ""},
+		{"darwin", linux, "linux", only},
+		{"windows", win | mac | linux, "windows", ""},
+		{"windows", mac | linux, "osx", ""},
+		{"windows", 0, "windows", ""},
+	} {
+		if got := buildOS(tt.goos, tt.platforms); got != tt.want {
+			t.Errorf("on %s, %v installs %q, want %q", tt.goos, tt.platforms, got, tt.want)
+		}
+		note := linuxNote(tt.goos, tt.platforms)
+		if !strings.HasPrefix(note, tt.note) || (note == "") != (tt.note == "") {
+			t.Errorf("on %s, %v says %q, want %q", tt.goos, tt.platforms, note, tt.note)
+		}
+	}
+}
+
+func TestALinuxOnlyGameSaysWhyItCannotBeInstalled(t *testing.T) {
+	at := newAppTest(t, signedIn(), library.Game{ID: 3, Title: "Tux", Platforms: library.Linux})
+	at.eventually("showed the library", func() bool { return at.HasText("Tux") })
+	at.click("Tux")
+	p := at.a.home.Peek().library.page.Peek()
+	at.eventually("finished loading", func() bool { return !p.resolving.Peek() })
+	if !slicesContainsPrefix(at.Texts(), "GOG offers this game's Linux version only as") {
+		t.Errorf("no explanation: %q", at.Texts())
+	}
+	if err := p.err.Peek(); err != "" {
+		t.Errorf("shows an error: %q", err)
+	}
+	if p.build.Peek() != nil {
+		t.Error("offers a build to install")
+	}
+	at.checkTracked()
 }
 
 func TestAProblemsTechnicalDetails(t *testing.T) {

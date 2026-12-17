@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"os"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -332,7 +333,7 @@ func (p *gamePage) runnerButton() {
 					return id
 				}).Label("Runner")
 			}, func() {
-				ui.Text("Install CrossOver or Wine to play Windows games on this computer.").
+				ui.Text("Install " + runnerNames + " to play Windows games on this computer.").
 					Style(muted)
 			})
 		})
@@ -365,8 +366,11 @@ func (p *gamePage) status(c *ui.Context) {
 			Style(small)
 	})
 	ui.Show(func() bool { return p.needsRunner() && len(p.runners.Get()) == 0 }, func() {
-		ui.Text("This is a Windows game. Install CrossOver or Wine to play it on this computer.")
+		ui.Text("This is a Windows game. Install " + runnerNames + " to play it on this computer.")
 	})
+	if note := linuxNote(runtime.GOOS, p.t.Platforms); note != "" {
+		ui.Text(note).Style(small)
+	}
 	ui.Show(func() bool { return p.rosettaWarning() != "" }, func() {
 		ui.Column().Style(warningBox).Children(func() {
 			ui.Text(p.rosettaWarning).Style(s.FontWeight(s.Semibold))

@@ -348,7 +348,7 @@ func (l *libraryModel) checkUpdates() {
 			updates[id] = c.available
 			continue
 		}
-		todo = append(todo, game{id, buildOS(t.Platforms), build})
+		todo = append(todo, game{id, buildOS(runtime.GOOS, t.Platforms), build})
 	}
 	l.updates.Set(updates)
 	go func() {
@@ -472,19 +472,35 @@ func sortTiles(games []*tile, o order, played map[int64]time.Time) {
 	}
 }
 
-// buildOS is the platform whose build a game's page installs: this machine's, else Windows.
-func buildOS(p library.Platforms) string {
+// buildOS is the platform whose build a game's page installs on goos: its own, else Windows. Linux
+// is the answer only when nothing else would do, since GOG has no Linux builds to install.
+func buildOS(goos string, p library.Platforms) string {
 	switch {
-	case runtime.GOOS == "darwin" && p.Has(library.Mac):
+	case goos == "darwin" && p.Has(library.Mac):
 		return "osx"
-	case runtime.GOOS == "linux" && p.Has(library.Linux):
-		return "linux"
 	case p.Has(library.Windows):
 		return "windows"
+	case goos == "linux" && p.Has(library.Linux):
+		return "linux"
 	case p.Has(library.Mac):
 		return "osx"
-	default:
+	case p.Has(library.Linux):
 		return "linux"
+	default:
+		return "windows"
+	}
+}
+
+// linuxNote explains on a game's page why its Linux version is not what Install offers, "" if there
+// is nothing to explain.
+func linuxNote(goos string, p library.Platforms) string {
+	switch {
+	case buildOS(goos, p) == "linux":
+		return "GOG offers this game's Linux version only as an offline installer, which Goggles can't install yet."
+	case goos == "linux" && p.Has(library.Linux):
+		return "GOG has a Linux version too, but Goggles can't install it yet."
+	default:
+		return ""
 	}
 }
 

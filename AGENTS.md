@@ -153,7 +153,9 @@ occasionally wrong about details. Verify against a real response before trusting
 **Where things were confirmed.** "Captured" and "confirmed" below are about how GOG behaves: they
 come from live responses, and the tests are built from those captures. They do not say that Goggles
 has run the whole path for real. It has on macOS and Windows (2026-12-17), achievement unlocks,
-updates, save conflicts and restoring a snapshot included. Not yet: anything on Linux.
+updates, save conflicts and restoring a snapshot included. On Linux
+(Ubuntu 26.04.1, ARM, in a VM) sign-in, the library, game pages and installing a Windows build
+work; playing, and everything that follows from it, is not confirmed there.
 
 Hosts (`gog` package): `auth` (OAuth2), `embed` (owned library — legacy), `api` (product metadata),
 `content-system` (build lists), `cdn` (manifests, depot chunks), plus `gameplay`, `remote-config`
@@ -230,6 +232,11 @@ ascending or descending (highest-first is assumed; fastly at priority 10 does se
 
 ### Quirks confirmed against live responses
 
+- **The content system has no Linux builds.** `/os/linux/builds` answers
+  `404 {"error":"not_found","error_description":"Unsupported OS"}` for every product, including those
+  whose `worksOn` says Linux: those versions exist only as offline installers, which Goggles does not
+  install yet. So on Linux a game's page installs the Windows build and plays it through Wine
+  (`desktop.buildOS`), and a game without one says why it cannot be installed.
 - `userData.checksum` mixes cases: `games` and `wishlist` are camelCase, `games_rating` and
   `reviews_votes` snake_case — hence explicit struct tags on `account.Checksum`.
 - `worksOn` keys are PascalCase (`Windows`/`Mac`/`Linux`); `encoding/json` matches case-insensitively.

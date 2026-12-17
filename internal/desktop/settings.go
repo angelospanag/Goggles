@@ -256,7 +256,7 @@ func (m *settingsModel) windowsGames() {
 			}, m.runnerName).Style(s.MinWidth(260)).Label("Default runner")
 		})
 	}, func() {
-		ui.Text("No CrossOver or Wine found. Install one to play Windows games on this computer.").
+		ui.Text("No " + runnerNames + " found. Install it to play Windows games on this computer.").
 			Style(muted)
 	})
 }
@@ -281,6 +281,14 @@ func (m *settingsModel) openFolder(dir string) {
 
 // isWindows says Windows builds run natively, with no runner to choose.
 const isWindows = runtime.GOOS == "windows"
+
+// runnerNames are the runners to suggest: launch.FindRunners knows CrossOver only on a Mac.
+var runnerNames = func() string {
+	if runtime.GOOS == "linux" {
+		return "Wine"
+	}
+	return "CrossOver or Wine"
+}()
 
 // runnerIDs returns the ids of rs, which is what a select of runners lists.
 func runnerIDs(rs []launch.Runner) []string {
