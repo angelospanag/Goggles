@@ -53,7 +53,7 @@ Goggles needs Go 1.27 and a few tools, all pinned in [`mise.toml`](mise.toml). W
 
 ```bash
 git clone https://github.com/angelospanag/goggles.git
-cd Goggles
+cd goggles
 mise install        # Go, golangci-lint, buf, govulncheck
 
 mise run dev        # run the desktop app, reloading as the code changes
