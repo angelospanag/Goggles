@@ -417,8 +417,8 @@ record in any other format is ignored, so the next sync compares the files as a 
   (`X.split00`, `X.split01`…, listed in `support/split_files*`), and `linux.join` does that.
 
 `linux.Installers` presents an installer as a `manifest.Build` of one file, so the page and the
-queue treat it like any other; `jobs` sends it to `Installers` by its platform. It goes to `<title>
-- Linux`, so never into the Windows build's folder, and **the info file is written last**, so these
+queue treat it like any other; `jobs` sends it to `Installers` by its platform. It goes to
+`<title> - Linux`, so never into the Windows build's folder, and **the info file is written last**, so these
 installs need no `install.Unfinished` record, and uninstalling one leaves any record of an
 unfinished Windows build alone. A game has one version installed at a time: the choice only shows
 while none is. `goggles-files.json` lists what the installer put there, so an update knows what to
