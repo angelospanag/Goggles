@@ -17,7 +17,8 @@ A fast, native, cross-platform client for [GOG.com](https://www.gog.com) — wri
 
 > **Status: early.** Goggles has been tested on macOS and Windows against the real GOG API: the
 > library, downloading, updating and playing games, cloud saves, achievements and stats. It also runs
-> and installs games on Linux (Ubuntu 26.04, ARM), but playing them there has yet to be tried.
+> on Linux (Ubuntu 26.04, ARM), where it installs games' Windows versions and, newer and less tried,
+> their native Linux versions. Playing games on Linux has yet to be tried.
 
 <table>
   <tr>
