@@ -7,8 +7,6 @@ import (
 	"net"
 	"testing"
 	"time"
-
-	"google.golang.org/protobuf/proto"
 )
 
 // player plays a game's side of a connection.
@@ -80,15 +78,13 @@ func serve(t *testing.T, h HandlerFunc) net.Addr {
 	return l.Addr()
 }
 
-func seq(n uint32) *uint32 { return proto.Uint32(n) }
-
 func TestAReplyQuotesTheRequestSequenceAndKeepsItsSort(t *testing.T) {
 	addr := serve(t, func(_ context.Context, _ *Conn, m Message) (*Message, error) {
 		// Sort is overwritten: a reply always travels in the request's subprotocol.
 		return &Message{Sort: 99, Type: m.Type + 1, Payload: []byte{42}}, nil
 	})
 	game := connect(t, addr)
-	game.send(Message{Sort: 1, Type: 1, Seq: seq(7)})
+	game.send(Message{Sort: 1, Type: 1, Seq: new(uint32(7))})
 	if r := game.reply(); r.Sort != 1 || r.Type != 2 || *r.ReplyTo != 7 || r.Payload[0] != 42 {
 		t.Errorf("%+v", r)
 	}
@@ -109,9 +105,9 @@ func TestNoReplyFailuresAndPushes(t *testing.T) {
 		return &Message{Type: 4}, nil
 	})
 	game := connect(t, addr)
-	game.send(Message{Sort: 1, Type: 1, Seq: seq(1)})
-	game.send(Message{Sort: 1, Type: 1, Seq: seq(2)})
-	game.send(Message{Sort: 1, Type: 3, Seq: seq(3)})
+	game.send(Message{Sort: 1, Type: 1, Seq: new(uint32(1))})
+	game.send(Message{Sort: 1, Type: 1, Seq: new(uint32(2))})
+	game.send(Message{Sort: 1, Type: 3, Seq: new(uint32(3))})
 	// Nothing for the first two, and the connection carried on; the push comes before the reply.
 	if pushed := game.reply(); pushed.Type != 58 || pushed.ReplyTo != nil {
 		t.Errorf("pushed %+v", pushed)
@@ -129,13 +125,13 @@ func TestARefusalOrUnreadableBytesCloseOnlyThatConnection(t *testing.T) {
 		return &Message{Type: 4}, nil
 	})
 	refused, broken, healthy := connect(t, addr), connect(t, addr), connect(t, addr)
-	refused.send(Message{Sort: 1, Type: 1, Seq: seq(1)})
+	refused.send(Message{Sort: 1, Type: 1, Seq: new(uint32(1))})
 	refused.closed()
 	if _, err := broken.nc.Write([]byte{0, 3, 0xFF, 0xFF, 0xFF}); err != nil {
 		t.Fatal(err)
 	}
 	broken.closed()
-	healthy.send(Message{Sort: 1, Type: 3, Seq: seq(2)})
+	healthy.send(Message{Sort: 1, Type: 3, Seq: new(uint32(2))})
 	if r := healthy.reply(); *r.ReplyTo != 2 {
 		t.Errorf("%+v", r)
 	}
@@ -149,7 +145,7 @@ func TestAClosedConnectionEndsItsContext(t *testing.T) {
 		return &Message{Type: 4}, nil
 	})
 	game := connect(t, addr)
-	game.send(Message{Sort: 1, Type: 3, Seq: seq(1)})
+	game.send(Message{Sort: 1, Type: 3, Seq: new(uint32(1))})
 	game.reply()
 	_ = game.nc.Close()
 	select {

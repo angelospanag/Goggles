@@ -147,15 +147,15 @@ func (s *Service) authInfo(ctx context.Context, c *Conn, m Message) (*Message, e
 	resp := &pb.AuthInfoResponse{
 		EnvironmentType: pb.EnvironmentType_ENVIRONMENT_PRODUCTION.Enum(),
 		Region:          pb.Region_REGION_WORLD_WIDE.Enum(),
-		UserId:          proto.Uint64(userIDKind | u.galaxyID),
-		UserName:        proto.String(u.name),
+		UserId:          new(userIDKind | u.galaxyID),
+		UserName:        new(u.name),
 	}
 	client := auth.Client{ID: req.GetClientId(), Secret: req.GetClientSecret()}
 	token, err := s.Auth.TokenForClient(ctx, client, req.GetOpenid())
 	var refused *auth.Error
 	switch {
 	case err == nil:
-		resp.RefreshToken = proto.String(token.RefreshToken)
+		resp.RefreshToken = new(token.RefreshToken)
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case errors.As(err, &refused) && refused.StatusCode == http.StatusForbidden:
@@ -257,8 +257,8 @@ func (s *Service) achievements(ctx context.Context, g *game, m Message) (*Messag
 		return nil, nil // no reply is an answer
 	}
 	resp := &pb.GetUserAchievementsResponse{
-		AchievementsMode: proto.String(g.ledger.mode),
-		Language:         proto.String(language),
+		AchievementsMode: new(g.ledger.mode),
+		Language:         new(language),
 	}
 	for _, a := range g.ledger.achievements {
 		resp.UserAchievements = append(resp.UserAchievements, achievementProto(a))
@@ -615,16 +615,16 @@ func achievementProto(
 	a gameplay.GalaxyAchievement,
 ) *pb.GetUserAchievementsResponse_UserAchievement {
 	p := &pb.GetUserAchievementsResponse_UserAchievement{
-		AchievementId:          proto.Uint64(a.ID),
-		Key:                    proto.String(a.Key),
-		Name:                   proto.String(a.Name),
-		Description:            proto.String(a.Description),
-		ImageUrlLocked:         proto.String(a.ImageURLLocked),
-		ImageUrlUnlocked:       proto.String(a.ImageURLUnlocked),
-		VisibleWhileLocked:     proto.Bool(a.VisibleWhileLocked),
-		Rarity:                 proto.Float32(a.Rarity),
-		RarityLevelDescription: proto.String(a.RarityLevelDescription),
-		RarityLevelSlug:        proto.String(a.RarityLevelSlug),
+		AchievementId:          new(a.ID),
+		Key:                    new(a.Key),
+		Name:                   new(a.Name),
+		Description:            new(a.Description),
+		ImageUrlLocked:         new(a.ImageURLLocked),
+		ImageUrlUnlocked:       new(a.ImageURLUnlocked),
+		VisibleWhileLocked:     new(a.VisibleWhileLocked),
+		Rarity:                 new(a.Rarity),
+		RarityLevelDescription: new(a.RarityLevelDescription),
+		RarityLevelSlug:        new(a.RarityLevelSlug),
 	}
 	if !a.UnlockedAt.IsZero() {
 		seconds := uint32(a.UnlockedAt.Unix()) // the protocol's fixed32 seconds
@@ -635,14 +635,14 @@ func achievementProto(
 
 func statProto(st gameplay.Stat) *pb.GetUserStatsResponse_UserStat {
 	p := &pb.GetUserStatsResponse_UserStat{
-		StatId:        proto.Uint64(st.ID),
-		Key:           proto.String(st.Key),
-		IncrementOnly: proto.Bool(st.IncrementOnly),
+		StatId:        new(st.ID),
+		Key:           new(st.Key),
+		IncrementOnly: new(st.IncrementOnly),
 		WindowSize:    st.Window,
 	}
 	if st.Type == gameplay.StatInt {
 		p.ValueType = pb.ValueType_VALUE_TYPE_INT.Enum()
-		p.IntValue = proto.Int32(int32(st.Value))
+		p.IntValue = new(int32(st.Value))
 		p.IntDefaultValue = int32Of(st.DefaultValue)
 		p.IntMinValue = int32Of(st.MinValue)
 		p.IntMaxValue = int32Of(st.MaxValue)
@@ -653,7 +653,7 @@ func statProto(st gameplay.Stat) *pb.GetUserStatsResponse_UserStat {
 	if st.Type == gameplay.StatAverageRate {
 		p.ValueType = pb.ValueType_VALUE_TYPE_AVGRATE.Enum()
 	}
-	p.FloatValue = proto.Float32(float32(st.Value))
+	p.FloatValue = new(float32(st.Value))
 	p.FloatDefaultValue = float32Of(st.DefaultValue)
 	p.FloatMinValue = float32Of(st.MinValue)
 	p.FloatMaxValue = float32Of(st.MaxValue)
@@ -665,12 +665,12 @@ func int32Of(v *float64) *int32 {
 	if v == nil {
 		return nil
 	}
-	return proto.Int32(int32(*v))
+	return new(int32(*v))
 }
 
 func float32Of(v *float64) *float32 {
 	if v == nil {
 		return nil
 	}
-	return proto.Float32(float32(*v))
+	return new(float32(*v))
 }

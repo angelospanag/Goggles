@@ -84,7 +84,7 @@ func TestTheLogRecordsWhereItListensAndWhatGamesSend(t *testing.T) {
 		Message{
 			Sort: SortCommunication,
 			Type: uint32(pb.MessageType_GET_LEADERBOARDS_REQUEST),
-			Seq:  seq(1),
+			Seq:  new(uint32(1)),
 		},
 	)
 	deadline := time.Now().Add(5 * time.Second)

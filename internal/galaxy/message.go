@@ -69,7 +69,7 @@ func ReadMessage(r io.Reader) (Message, error) {
 		Payload: make([]byte, h.GetSize()),
 	}
 	if proto.HasExtension(&h, pb.E_Response_Rseq) {
-		m.ReplyTo = proto.Uint32(proto.GetExtension(&h, pb.E_Response_Rseq).(uint32))
+		m.ReplyTo = new(proto.GetExtension(&h, pb.E_Response_Rseq).(uint32))
 	}
 	if proto.HasExtension(&h, pb.E_Response_Code) {
 		m.Status = proto.GetExtension(&h, pb.E_Response_Code).(pb.Response_Status)

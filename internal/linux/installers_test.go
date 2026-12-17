@@ -137,8 +137,8 @@ func (s *shop) installers() *Installers {
 	return &Installers{
 		Products: products.New(tr.Client()),
 		Engine: &download.Engine{
-			HTTP:    tr.Client(),
-			Options: download.Options{RetryDelay: time.Millisecond},
+			HTTP:       tr.Client(),
+			RetryDelay: time.Millisecond,
 		},
 	}
 }

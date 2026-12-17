@@ -158,7 +158,7 @@ func (g *fakeGOG) waitForPost(ending string) call {
 
 func (p *player) ask(t pb.MessageType, n uint32, body proto.Message) {
 	p.t.Helper()
-	m := Message{Sort: SortCommunication, Type: uint32(t), Seq: seq(n)}
+	m := Message{Sort: SortCommunication, Type: uint32(t), Seq: new(n)}
 	if body != nil {
 		m.Payload = marshal(p.t, body)
 	}
@@ -167,10 +167,10 @@ func (p *player) ask(t pb.MessageType, n uint32, body proto.Message) {
 
 func (p *player) auth(n uint32) {
 	p.ask(pb.MessageType_AUTH_INFO_REQUEST, n, &pb.AuthInfoRequest{
-		ClientId: proto.String(
+		ClientId: new(
 			gameClient,
 		),
-		ClientSecret: proto.String(gameSecret),
+		ClientSecret: new(gameSecret),
 		GamePid:      proto.Uint32(4242),
 	})
 }
@@ -279,7 +279,7 @@ func TestAchievementsComeFromGOGByTheGamesClientIDAndToken(t *testing.T) {
 	game.ask(
 		pb.MessageType_GET_USER_ACHIEVEMENTS_REQUEST,
 		2,
-		&pb.GetUserAchievementsRequest{UserId: proto.Uint64(taggedUser)},
+		&pb.GetUserAchievementsRequest{UserId: new(taggedUser)},
 	)
 	reply := game.reply()
 	var body pb.GetUserAchievementsResponse
@@ -316,7 +316,7 @@ func TestAchievementsComeFromGOGByTheGamesClientIDAndToken(t *testing.T) {
 	game.ask(
 		pb.MessageType_GET_USER_ACHIEVEMENTS_REQUEST,
 		3,
-		&pb.GetUserAchievementsRequest{UserId: proto.Uint64(userIDKind | 99)},
+		&pb.GetUserAchievementsRequest{UserId: new(userIDKind | 99)},
 	)
 	game.ask(pb.MessageType_GET_USER_ACHIEVEMENTS_REQUEST, 4, nil)
 	if r := game.reply(); *r.ReplyTo != 4 {
@@ -334,7 +334,7 @@ func TestStatsComeFromGOGWithTheirTypes(t *testing.T) {
 	game.ask(
 		pb.MessageType_GET_USER_STATS_REQUEST,
 		2,
-		&pb.GetUserStatsRequest{UserId: proto.Uint64(taggedUser)},
+		&pb.GetUserStatsRequest{UserId: new(taggedUser)},
 	)
 	var body pb.GetUserStatsResponse
 	if err := proto.Unmarshal(game.reply().Payload, &body); err != nil || len(body.UserStats) != 2 {
@@ -358,7 +358,7 @@ func TestAnUnlockIsAnsweredAtOnceAndSentToGOGWithItsTime(t *testing.T) {
 		pb.MessageType_UNLOCK_USER_ACHIEVEMENT_REQUEST,
 		2,
 		&pb.UnlockUserAchievementRequest{
-			AchievementId: proto.Uint64(secret),
+			AchievementId: new(secret),
 			Time:          proto.Uint32(unlockTime),
 		},
 	)
@@ -388,7 +388,7 @@ func TestAnUnlockAlreadyOnGOGIsNotSentAgain(t *testing.T) {
 		pb.MessageType_UNLOCK_USER_ACHIEVEMENT_REQUEST,
 		3,
 		&pb.UnlockUserAchievementRequest{
-			AchievementId: proto.Uint64(driftMaster),
+			AchievementId: new(driftMaster),
 			Time:          proto.Uint32(unlockTime),
 		},
 	)
@@ -410,7 +410,7 @@ func TestAnUnlockGOGCouldNotTakeIsSentWhenTheGameNextSignsIn(t *testing.T) {
 		pb.MessageType_UNLOCK_USER_ACHIEVEMENT_REQUEST,
 		2,
 		&pb.UnlockUserAchievementRequest{
-			AchievementId: proto.Uint64(secret),
+			AchievementId: new(secret),
 			Time:          proto.Uint32(unlockTime),
 		},
 	)
@@ -441,7 +441,7 @@ func TestOfflineTheGameIsAnsweredFromTheLedgerWithItsOwnUnlocks(t *testing.T) {
 		pb.MessageType_UNLOCK_USER_ACHIEVEMENT_REQUEST,
 		2,
 		&pb.UnlockUserAchievementRequest{
-			AchievementId: proto.Uint64(secret),
+			AchievementId: new(secret),
 			Time:          proto.Uint32(unlockTime),
 		},
 	)
