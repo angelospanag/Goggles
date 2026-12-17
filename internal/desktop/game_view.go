@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"os"
-	"runtime"
 	"strconv"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/angelospanag/goggles/internal/gog/catalog"
 	"github.com/angelospanag/goggles/internal/launch"
 	"github.com/angelospanag/goggles/internal/library"
+	"github.com/angelospanag/goggles/internal/linux"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/netimage"
@@ -217,6 +217,9 @@ func (p *gamePage) actions(c *ui.Context) {
 		ui.Show(func() bool { return !p.installed() && j() == nil }, func() {
 			ui.PrimaryButton("Install").Style(action).
 				Disabled(func() bool { return p.build.Get() == nil }).OnClick(p.install)
+			if choosable(p.h.app.goos, p.t.Platforms) {
+				p.platformPicker()
+			}
 		})
 		ui.Show(func() bool { return j() != nil }, func() {
 			ui.Show(func() bool { return j() != nil && j().state.Get() == paused }, func() {
@@ -304,6 +307,18 @@ func (p *gamePage) openSaves(dir string) {
 	_ = p.h.app.open(dir)
 }
 
+// platformPicker picks which version Install gets, on Linux, where either plays.
+func (p *gamePage) platformPicker() {
+	choice := ui.NewSignal(p.os)
+	ui.Watch(choice.Get, func(os, prev string) {
+		if os != prev && os != p.os {
+			// After this event, as it replaces the page the picker is on.
+			p.h.post(func() { p.h.library.choosePlatform(p.t, os) })
+		}
+	})
+	ui.SelectNamed(choice, []string{"linux", "windows"}, platformName).Label("Version to install")
+}
+
 // runnerButton picks what a Windows build runs with.
 func (p *gamePage) runnerButton() {
 	open := ui.NewSignal(false)
@@ -368,9 +383,6 @@ func (p *gamePage) status(c *ui.Context) {
 	ui.Show(func() bool { return p.needsRunner() && len(p.runners.Get()) == 0 }, func() {
 		ui.Text("This is a Windows game. Install " + runnerNames + " to play it on this computer.")
 	})
-	if note := linuxNote(runtime.GOOS, p.t.Platforms); note != "" {
-		ui.Text(note).Style(small)
-	}
 	ui.Show(func() bool { return p.rosettaWarning() != "" }, func() {
 		ui.Column().Style(warningBox).Children(func() {
 			ui.Text(p.rosettaWarning).Style(s.FontWeight(s.Semibold))
@@ -611,8 +623,11 @@ func (p *gamePage) installationTab() {
 				if size := p.size.Get(); size != "" {
 					return size
 				}
-				if b := p.build.Get(); b != nil {
+				if b := p.build.Get(); b != nil && p.os != linux.Platform {
 					return units.Get().Size(b.Size()) + " when installed"
+				}
+				if p.os == linux.Platform {
+					return "Known once unpacked"
 				}
 				return "…"
 			})

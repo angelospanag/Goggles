@@ -22,10 +22,12 @@ import (
 	"github.com/angelospanag/goggles/internal/gog/cloudstorage"
 	"github.com/angelospanag/goggles/internal/gog/contentsystem"
 	"github.com/angelospanag/goggles/internal/gog/gameplay"
+	"github.com/angelospanag/goggles/internal/gog/products"
 	"github.com/angelospanag/goggles/internal/gog/remoteconfig"
 	"github.com/angelospanag/goggles/internal/install"
 	"github.com/angelospanag/goggles/internal/launch"
 	"github.com/angelospanag/goggles/internal/library"
+	"github.com/angelospanag/goggles/internal/linux"
 	"github.com/angelospanag/goggles/internal/manifest"
 	"github.com/angelospanag/goggles/internal/playtime"
 	"github.com/angelospanag/goggles/internal/settings"
@@ -72,6 +74,8 @@ type Session struct {
 
 	Manifests *manifest.Resolver
 	Downloads *download.Engine
+	// Installers installs games' Linux versions, which are not in the content system.
+	Installers *linux.Installers
 	// Queue is the desktop app's download queue, kept across restarts.
 	Queue *install.Queue
 	// Unfinished records installs that started and never completed.
@@ -145,6 +149,10 @@ func New(o Options) (*Session, error) {
 		HTTP:    cdn,
 		Links:   download.NewLinks(s.ContentSystem),
 		Options: o.Download,
+	}
+	s.Installers = &linux.Installers{
+		Products: products.New(signed(gog.APIHost)),
+		Engine:   s.Downloads,
 	}
 	s.Queue = &install.Queue{Path: at("downloads.json")}
 	s.Unfinished = install.NewUnfinished(at("unfinished-installs.json"))

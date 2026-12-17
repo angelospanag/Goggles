@@ -10,6 +10,7 @@ package desktop
 
 import (
 	"path/filepath"
+	"runtime"
 
 	"github.com/angelospanag/goggles/internal/session"
 	"github.com/angelospanag/goggles/internal/settings"
@@ -27,6 +28,8 @@ type App struct {
 	// window makes the sign-in web view; without one, as in tests, sign-in is by pasting.
 	window  *mygo.Window
 	version string
+	// goos is the system games are installed for: this one, except in tests.
+	goos string
 	// open opens a folder or file; reveal shows one in the file manager.
 	open   func(path string) error
 	reveal func(path string)
@@ -47,6 +50,7 @@ func New(s *session.Session, window *mygo.Window, version string) *App {
 		s:        s,
 		window:   window,
 		version:  version,
+		goos:     runtime.GOOS,
 		open:     mygo.Shell.OpenPath,
 		reveal:   mygo.Shell.ShowItemInFolder,
 		problems: newProblems(filepath.Join(s.Dir, "logs"), version, mygo.Shell.OpenPath),

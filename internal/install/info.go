@@ -28,6 +28,9 @@ type Info struct {
 	Languages []string   `json:"languages"`
 	OSBitness []string   `json:"osBitness"`
 	PlayTasks []PlayTask `json:"playTasks"`
+	// Platform is "linux" in the info file Goggles writes for an offline installer, and not in
+	// GOG's own.
+	Platform string `json:"platform,omitempty"`
 }
 
 // PlayTask is something the user can start: the game, or an extra such as a settings tool.

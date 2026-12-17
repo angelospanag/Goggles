@@ -49,6 +49,7 @@ func newHome(a *App) *home {
 	h.jobs = newJobs()
 	h.jobs.post = a.post
 	h.jobs.engine = s.Downloads
+	h.jobs.installers = s.Installers
 	h.jobs.unfinished = s.Unfinished
 	h.jobs.store = *s.Queue
 	h.jobs.supportDir = s.Setup.SupportDir
@@ -97,12 +98,13 @@ func (h *home) resolveQueued(ctx context.Context, q install.Queued) (manifest.Bu
 	for _, id := range ids {
 		owned[id] = true
 	}
-	b, err := h.app.s.Manifests.Resolve(
+	// For Linux this is the current installer, as GOG keeps no older ones.
+	return resolveBuild(
 		ctx,
+		h.app.s,
 		q.ProductID,
 		manifest.Options{OS: q.OS, BuildID: q.BuildID, Owned: owned},
 	)
-	return b, err
 }
 
 // jobEnded follows a download that left the queue: the library and the game's page look at the

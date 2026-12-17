@@ -13,7 +13,7 @@ import (
 
 	"github.com/angelospanag/goggles/internal/download"
 	"github.com/angelospanag/goggles/internal/gog/auth"
-	"github.com/angelospanag/goggles/internal/launch"
+	"github.com/angelospanag/goggles/internal/install"
 	"github.com/angelospanag/goggles/internal/library"
 	"github.com/angelospanag/goggles/internal/manifest"
 	"github.com/angelospanag/goggles/internal/session"
@@ -65,6 +65,7 @@ func newAppTest(t *testing.T, tokens *auth.Tokens, cached ...library.Game) *appT
 	}
 	at := &appTest{t: t, s: s}
 	at.a = New(s, nil, "test")
+	at.a.goos = "darwin" // whatever runs the test
 	at.a.open = func(path string) error { at.opened = append(at.opened, path); return nil }
 	at.a.reveal = func(path string) { at.revealed = append(at.revealed, path) }
 	at.Tester = ui.NewTester(at.a.View, 1280, 820)
@@ -283,17 +284,11 @@ func (at *appTest) openPage(title string, b manifest.Build) (*gamePage, fakeEngi
 	at.eventually("showed the library", func() bool { return at.HasText(title) })
 	h := at.a.home.Peek()
 	engine := fakeEngine{make(chan fetch)}
-	h.jobs.engine = engine
+	h.jobs.engine, h.jobs.installers = engine, engine
 	at.click(title)
 	p := h.library.page.Peek()
 	at.eventually("gave up resolving", func() bool { return !p.resolving.Peek() })
 	b.Platform = p.os
-	if p.needsRunner() {
-		// On Linux the page installs the Windows build, which plays only with a runner.
-		wine := launch.Wine{Binary: "wine", WinePrefix: at.s.WinePrefix}
-		p.runners.Set([]launch.Runner{wine})
-		p.runnerID.Set(wine.ID())
-	}
 	p.build.Set(&b)
 	p.path.Set(filepath.Join(at.s.Dir, "Games", b.InstallDirectory))
 	p.err.Set("")
@@ -403,53 +398,100 @@ func TestAnOpenPageAfterADownloadThatDidNotFinish(t *testing.T) {
 	}
 }
 
-// GOG has no Linux builds, so nothing but a game's other versions can be installed.
 func TestThePlatformInstalled(t *testing.T) {
 	const win, mac, linux = library.Windows, library.Mac, library.Linux
-	const only, too = "GOG offers this game's Linux version only as", "GOG has a Linux version too"
 	for _, tt := range []struct {
 		goos      string
 		platforms library.Platforms
 		want      string
-		note      string
+		choosable bool
 	}{
-		{"linux", win | mac | linux, "windows", too},
-		{"linux", win | linux, "windows", too},
-		{"linux", win | mac, "windows", ""},
-		{"linux", mac | linux, "linux", only},
-		{"linux", linux, "linux", only},
-		{"darwin", win | mac | linux, "osx", ""},
-		{"darwin", win | linux, "windows", ""},
-		{"darwin", linux, "linux", only},
-		{"windows", win | mac | linux, "windows", ""},
-		{"windows", mac | linux, "osx", ""},
-		{"windows", 0, "windows", ""},
+		{"linux", win | mac | linux, "linux", true},
+		{"linux", win | mac, "windows", false},
+		{"linux", mac | linux, "linux", false},
+		{"darwin", win | mac | linux, "osx", false},
+		{"darwin", win | linux, "windows", false},
+		{"darwin", linux, "linux", false},
+		{"windows", win | mac | linux, "windows", false},
+		{"windows", mac | linux, "osx", false},
+		{"windows", 0, "windows", false},
 	} {
 		if got := buildOS(tt.goos, tt.platforms); got != tt.want {
 			t.Errorf("on %s, %v installs %q, want %q", tt.goos, tt.platforms, got, tt.want)
 		}
-		note := linuxNote(tt.goos, tt.platforms)
-		if !strings.HasPrefix(note, tt.note) || (note == "") != (tt.note == "") {
-			t.Errorf("on %s, %v says %q, want %q", tt.goos, tt.platforms, note, tt.note)
+		if got := choosable(tt.goos, tt.platforms); got != tt.choosable {
+			t.Errorf("on %s, %v gives a choice: %v", tt.goos, tt.platforms, got)
 		}
 	}
 }
 
-func TestALinuxOnlyGameSaysWhyItCannotBeInstalled(t *testing.T) {
+func TestALinuxOnlyGameElsewhere(t *testing.T) {
 	at := newAppTest(t, signedIn(), library.Game{ID: 3, Title: "Tux", Platforms: library.Linux})
-	at.eventually("showed the library", func() bool { return at.HasText("Tux") })
-	at.click("Tux")
-	p := at.a.home.Peek().library.page.Peek()
-	at.eventually("finished loading", func() bool { return !p.resolving.Peek() })
-	if !slicesContainsPrefix(at.Texts(), "GOG offers this game's Linux version only as") {
+	p, _ := at.openPage("Tux", manifest.Build{})
+	if !slicesContainsPrefix(at.Texts(), "This game has only a Linux version") {
 		t.Errorf("no explanation: %q", at.Texts())
 	}
 	if err := p.err.Peek(); err != "" {
 		t.Errorf("shows an error: %q", err)
 	}
-	if p.build.Peek() != nil {
-		t.Error("offers a build to install")
+	at.checkTracked()
+}
+
+func TestInstallingALinuxVersion(t *testing.T) {
+	at := newAppTest(t, signedIn(), everywhere(2, "Steel Sky"))
+	at.a.goos = "linux"
+	p, engine := at.openPage(
+		"Steel Sky",
+		manifest.Build{ID: "1.0 5", InstallDirectory: "Steel Sky - Linux"},
+	)
+	if p.os != "linux" {
+		t.Fatalf("the page is about %q", p.os)
 	}
+
+	at.click("Install")
+	f := at.nextFetch(engine)
+	go f.progress(download.Progress{
+		Unpacking: true, Bytes: 1, TotalBytes: 4, Chunks: 1, TotalChunks: 4,
+	})
+	at.eventually("said it is unpacking", func() bool { return at.HasText("Unpacking · 25%") })
+	if at.s.Unfinished.Has(2, p.path.Peek()) {
+		t.Error("recorded as an unfinished build, which would hide one of the Windows version")
+	}
+	writeInstall(t, p.path.Peek(), 2)
+	f.answer <- fetchResult{report: download.Report{Downloaded: 1, BytesWritten: 1 << 20}}
+	at.eventually("offered Play", func() bool { return at.hasExactly("▶  Play") })
+	at.checkTracked()
+}
+
+func TestChoosingTheWindowsVersionOnLinux(t *testing.T) {
+	at := newAppTest(t, signedIn(), everywhere(2, "Steel Sky"))
+	at.a.goos = "linux"
+	p, _ := at.openPage("Steel Sky", manifest.Build{})
+	l, steel := p.h.library, p.t
+
+	l.choosePlatform(steel, "windows")
+	at.Frame()
+	if got := l.page.Peek().os; got != "windows" {
+		t.Errorf("the page is about %q", got)
+	}
+	if got := at.s.GameState.Platform(2); got != "windows" {
+		t.Errorf("remembered %q", got)
+	}
+
+	// What is installed decides, whatever was chosen.
+	l.installed.Set(map[int64]install.Installed{2: {ProductID: 2, Platform: "linux"}})
+	if got := l.platform(steel); got != "linux" {
+		t.Errorf("a Linux install is %q", got)
+	}
+	l.choosePlatform(steel, "linux")
+	if got := at.s.GameState.Platform(2); got != "" {
+		t.Errorf("remembered %q, want the default followed", got)
+	}
+	l.installed.Set(map[int64]install.Installed{2: {ProductID: 2}})
+	if got := l.platform(steel); got != "windows" {
+		t.Errorf("a GOG build's install is %q", got)
+	}
+	at.Frame()
 	at.checkTracked()
 }
 
