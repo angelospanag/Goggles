@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  # The workflow pins actions to commit hashes; this keeps those current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

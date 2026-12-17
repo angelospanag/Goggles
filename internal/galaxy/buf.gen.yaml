@@ -1,0 +1,11 @@
+version: v2
+# The vendored definitions are kept as upstream wrote them, without a go_package option.
+managed:
+  enabled: true
+  override:
+    - file_option: go_package
+      value: github.com/angelospanag/goggles/internal/galaxy/pb
+plugins:
+  - local: [go, tool, protoc-gen-go]
+    out: pb
+    opt: paths=source_relative

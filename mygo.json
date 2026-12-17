@@ -1,0 +1,13 @@
+{
+  "name": "Goggles",
+  "identifier": "io.github.angelospanag.goggles",
+  "version": "0.1.0",
+  "license": "MIT",
+  "main": "./cmd/goggles",
+  "out": "build",
+  "macos": {
+    "icon": "resources/goggles.icns",
+    "infoPlist": { "LSApplicationCategoryType": "public.app-category.games" }
+  },
+  "linux": { "categories": ["Game"] }
+}
