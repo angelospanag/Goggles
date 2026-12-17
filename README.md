@@ -17,7 +17,8 @@ A fast, native, cross-platform client for [GOG.com](https://www.gog.com) — wri
 
 > **Status: early.** Goggles has been tested on macOS and Windows against the real GOG API: the
 > library, downloading, updating and playing games, cloud saves, achievements and stats. It also runs
-> and installs games on Linux (Ubuntu 26.04, ARM), but playing them there has yet to be tried.
+> on Linux (Ubuntu 26.04, ARM), where it installs games' Windows versions and, newer and less tried,
+> their native Linux versions. Playing games on Linux has yet to be tried.
 
 <table>
   <tr>
@@ -92,6 +93,7 @@ securelink <id>         fetch the signed CDN endpoints for a game's depot store
 chunk <id> <md5>        download a single depot chunk and verify its checksums
 resolve <id>            list the files a build would install
 download <id>           download a build (resumable; -parallel N, -verify, -lang, -os)
+                        or, with -os linux, a game's Linux version from its installer
 play <id>               launch an installed game (-dry-run to just resolve it)
 update <id>             update an installed game, downloading only what changed (-dry-run)
 uninstall <id>          delete an installed game (dry run unless -yes)
@@ -120,8 +122,8 @@ have installed — much like Heroic's per-game "Wine version":
 - **Wine** — any `wine` on your `PATH`, from Homebrew, or from the Wine Stable / Devel / Staging
   app bundles. Goggles keeps its own prefix for it, in its data folder.
 
-On Linux, Goggles installs a game's Windows version even when there is a Linux one, which GOG offers
-only as an offline installer. Games with no Windows version can't be installed there yet.
+On Linux, a game with a Linux version of its own installs that one unless you choose **Windows** next
+to Install.
 
 Install the Windows build as usual, then pick a runner with **⚙** on the game's page and press Play.
 Each game remembers its own choice, and new games start with the default from Settings, or the last
@@ -138,6 +140,24 @@ DLL, install the runtime into its bottle from CrossOver.
 
 On Apple Silicon, Windows games (and Intel-only Mac games) need Rosetta. If it isn't installed, the
 game's page says so before you press Play, with the command that installs it.
+
+## Games' Linux versions
+
+GOG keeps Linux versions out of the system Galaxy downloads from, and offers them only as offline
+installers: one large `.sh` file each. Goggles downloads that file, checks it, and unpacks the game
+from it without running it. Play then starts the game with GOG's own start script.
+
+A game installs as one version at a time. When it has both, choose **Linux** or **Windows** next to
+Install; to switch later, uninstall it first.
+
+- An update downloads the whole installer again, not only what changed. Your saves and any files you
+  added to the game's folder stay.
+- While installing, a game needs room for both the installer and the unpacked game. The installer is
+  deleted afterwards.
+- DLC comes in installers of its own, which Goggles doesn't install yet.
+- Cloud saves aren't synced for Linux versions yet: their installers lack the game's own GOG
+  credentials, which syncing needs.
+- GOG's Linux versions are generally built for Intel and AMD processors, so they don't run on ARM.
 
 ## Achievements
 
@@ -198,8 +218,8 @@ cloud's copy into it.
 | `cmd/goggles` | The desktop app's entry point |
 | `cmd/goggles-cli` | The development harness |
 | `internal/desktop` | The mygo UI — sign-in, library, game pages, downloads, settings |
-| `internal/gog/…` | One client per GOG host: auth, account, catalog, content system, gameplay, remote config, cloud storage |
-| `internal/library`, `manifest`, `download`, `install`, `launch`, `setup`, `cloudsave`, `galaxy`, `playtime` | Everything else Goggles does, with no UI dependency |
+| `internal/gog/…` | One client per GOG host: auth, account, catalog, content system, gameplay, remote config, cloud storage, offline installers |
+| `internal/library`, `manifest`, `download`, `install`, `linux`, `launch`, `setup`, `cloudsave`, `galaxy`, `playtime` | Everything else Goggles does, with no UI dependency |
 | `internal/session` | Wires the clients and records together, once, for the app and the CLI |
 
 Only `internal/desktop` and `cmd/goggles` may import the UI toolkit, so everything else is tested
@@ -219,7 +239,8 @@ learned about GOG's undocumented APIs.
 - [x] Achievements, stats and play time reported to GOG
 - [x] Tested on macOS and Windows against the real GOG
 - [x] Run on Linux
-- [ ] Install and play games' Linux versions, which GOG offers only as offline installers
+- [x] Install games' Linux versions from GOG's offline installers
+- [ ] Play them on a real Linux PC, and install their DLC
 - [ ] Dependencies and redistributables (DirectX, Visual C++ runtimes)
 - [ ] Older games that only have generation 1 builds
 - [ ] Delta patching with GOG's own patch files

@@ -26,6 +26,8 @@ type Installed struct {
 	Path    string
 	Name    string
 	BuildID string
+	// Platform is "linux" for a game unpacked from a Linux installer, else "".
+	Platform string
 }
 
 // Path returns where a build goes: the directory its manifest names, or else the product id. The
@@ -86,7 +88,13 @@ func scanOne(dir string) (Installed, bool) {
 		if err != nil {
 			return Installed{}, false
 		}
-		return Installed{ProductID: id, Path: dir, Name: info.Name, BuildID: info.BuildID}, true
+		return Installed{
+			ProductID: id,
+			Path:      dir,
+			Name:      info.Name,
+			BuildID:   info.BuildID,
+			Platform:  info.Platform,
+		}, true
 	}
 	return Installed{}, false
 }

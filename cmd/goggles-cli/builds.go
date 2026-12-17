@@ -22,6 +22,7 @@ import (
 	"github.com/angelospanag/goggles/internal/gog"
 	"github.com/angelospanag/goggles/internal/gog/contentsystem"
 	"github.com/angelospanag/goggles/internal/install"
+	"github.com/angelospanag/goggles/internal/linux"
 	"github.com/angelospanag/goggles/internal/manifest"
 	"github.com/angelospanag/goggles/internal/session"
 )
@@ -335,7 +336,7 @@ func (a *app) resolve(ctx context.Context, fs *flag.FlagSet, args []string) erro
 	if err != nil {
 		return err
 	}
-	b, err := s.Manifests.Resolve(ctx, id, opts)
+	b, err := resolveBuild(ctx, s, id, opts)
 	if err != nil {
 		return err
 	}
@@ -365,6 +366,19 @@ func (a *app) resolve(ctx context.Context, fs *flag.FlagSet, args []string) erro
 	return nil
 }
 
+// resolveBuild resolves a build, or for Linux the offline installer that stands in for one.
+func resolveBuild(
+	ctx context.Context,
+	s *session.Session,
+	productID int64,
+	opts manifest.Options,
+) (manifest.Build, error) {
+	if opts.OS == linux.Platform {
+		return s.Installers.Resolve(ctx, productID)
+	}
+	return s.Manifests.Resolve(ctx, productID, opts)
+}
+
 func (a *app) download(ctx context.Context, fs *flag.FlagSet, args []string) error {
 	dumpDir, f, engine, root := dumpFlag(fs), addBuildFlags(fs), engineFlags(fs), libraryFlag(fs)
 	pos, err := parse(fs, args, 1)
@@ -384,7 +398,7 @@ func (a *app) download(ctx context.Context, fs *flag.FlagSet, args []string) err
 	if err != nil {
 		return err
 	}
-	b, err := s.Manifests.Resolve(ctx, id, mo)
+	b, err := resolveBuild(ctx, s, id, mo)
 	if err != nil {
 		return err
 	}
@@ -401,6 +415,17 @@ func (a *app) download(ctx context.Context, fs *flag.FlagSet, args []string) err
 		size(s, b.Size()),
 		cmp.Or(opts.Parallel, 4),
 	)
+
+	if b.Platform == linux.Platform {
+		report, err := s.Installers.Download(ctx, b, dest, "", a.progress)
+		a.println()
+		if err != nil {
+			return err
+		}
+		a.printf("Done in %.1fs: %d files unpacked, %s written.\n",
+			report.Duration.Seconds(), report.Files, size(s, report.BytesWritten))
+		return nil
+	}
 
 	// The record the desktop app keeps too: until this completes, the folder is not an install.
 	if err := s.Unfinished.Mark(id, dest); err != nil {
@@ -448,6 +473,12 @@ func (a *app) update(ctx context.Context, fs *flag.FlagSet, args []string) error
 			"%d is not installed under %s, or its marker names no build",
 			id,
 			lib.Root,
+		)
+	}
+	if installed.Platform == linux.Platform {
+		return fmt.Errorf(
+			"this is a Linux version; goggles-cli download %d -os linux updates it",
+			id,
 		)
 	}
 	// A macOS build installs as its bundle; anything else is what -os says.

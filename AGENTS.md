@@ -26,6 +26,7 @@ go run ./cmd/goggles-cli builds <productId> -os windows|osx|linux
 go run ./cmd/goggles-cli manifest <productId> -depots      # fetch + outline v2 manifests
 go run ./cmd/goggles-cli securelink <productId>
 go run ./cmd/goggles-cli chunk <productId> <compressedMd5> # download + verify one chunk
+go run ./cmd/goggles-cli download <productId> -os linux    # a Linux version, from its installer
 go run ./cmd/goggles-cli details <productId> -extra <n> -out <dir>
 go run ./cmd/goggles-cli galaxy-service -capture ./galaxy  # log what a game asks Galaxy for
 go run ./cmd/goggles-cli saves <productId> -os osx -download
@@ -68,13 +69,15 @@ internal/
     account/           embed.gog.com — owned library, userData, gameDetails, extras
     catalog/           api.gog.com/v2/games — store text, screenshots, system requirements
     contentsystem/     builds, secure links, CDN, meta blobs
+    products/          api.gog.com/products — offline installers, their links and checksums
     gameplay/          gameplay.gog.com — achievements, stats, sessions (Galaxy's and the game's token)
     remoteconfig/      remote-config.gog.com — where each game keeps its saves, per platform
     cloudstorage/      cloudstorage.gog.com — cloud saves (OpenStack Swift)
     gogtest/, cloudstorage/cloudstoragetest/   fakes for tests
   library/             Game, Sync, Cache (library.json), LocalState (games.json), BoxArt, StatsCache
   manifest/            Resolver → Build (files, chunks, offsets); RelativePath
-  download/            Engine — parallel, resumable, verified; Links (secure-link cache)
+  download/            Engine — parallel, resumable, verified; Links (secure-link cache); DownloadFile
+  linux/               Installers — games' Linux versions, unpacked from GOG's offline installers
   install/             Library (layout, Scan), Info (goggame-{id}.info), Unfinished, Queue,
                        Uninstall, RemoveFiles, CheckUpdate, Compare (build diff)
   launch/              Start, ResolveInstall; Runner (CrossOver, Wine), FindRunners, Preferences,
@@ -142,8 +145,9 @@ and `catalog.Product` are different things. They are reconciled in `library`, ne
 - Places (Library, Downloads, Settings) stay mounted and are hidden with `.Hidden(...)`, so the
   library keeps its scroll and open page.
 - UI tests drive the real views with `ui.NewTester` over a session in a temp dir with an offline
-  transport (`app_test.go`), and fail on `tt.Untracked()`. `tt.Image()` renders a frame to PNG,
-  which is the quickest way to check a layout.
+  transport (`app_test.go`), and fail on `tt.Untracked()`. They pin `App.goos` to `darwin`, so a
+  page picks the same version on every CI machine; a test of Linux behaviour sets it to `linux`.
+  `tt.Image()` renders a frame to PNG, which is the quickest way to check a layout.
 
 ## GOG API notes
 
@@ -234,9 +238,7 @@ ascending or descending (highest-first is assumed; fastly at priority 10 does se
 
 - **The content system has no Linux builds.** `/os/linux/builds` answers
   `404 {"error":"not_found","error_description":"Unsupported OS"}` for every product, including those
-  whose `worksOn` says Linux: those versions exist only as offline installers, which Goggles does not
-  install yet. So on Linux a game's page installs the Windows build and plays it through Wine
-  (`desktop.buildOS`), and a game without one says why it cannot be installed.
+  whose `worksOn` says Linux: those versions exist only as offline installers (see below).
 - `userData.checksum` mixes cases: `games` and `wishlist` are camelCase, `games_rating` and
   `reviews_votes` snake_case — hence explicit struct tags on `account.Checksum`.
 - `worksOn` keys are PascalCase (`Windows`/`Mac`/`Linux`); `encoding/json` matches case-insensitively.
@@ -283,6 +285,8 @@ has and never installs one.
 - **Wine:** `wine <exe> <args>` with `WINEPREFIX` set (Goggles' own, `WinePrefix` in the data
   folder). `FindRunners` checks `PATH` *and* Homebrew / Wine.app locations explicitly, because an
   app started from the Dock does not inherit the shell's `PATH`.
+- CrossOver is looked for only where macOS has it, so on Linux Wine is the one runner offered, and
+  the app suggests only Wine there (`desktop.runnerNames`).
 - Play-task `arguments` are one Windows command line; `launch.SplitCommandLine` applies the C
   runtime's quoting rules so each argument reaches the game intact.
 - **Play with logs** passes a log path to `launch.Start`, which writes the command line, everything
@@ -395,6 +399,35 @@ just recorded. Rules that keep a sync from losing a save:
 Records and snapshots store a file's time as a plain `time.Time` (`modified`), at full precision. A
 record in any other format is ignored, so the next sync compares the files as a first one does.
 
+### Linux versions: offline installers (captured, not documented)
+
+- **Listing:** `GET api.gog.com/products/{id}?expand=downloads`, public, has `downloads.installers[]`:
+  `{id, os: windows|mac|linux, language: "en", version, files[{id, size, downlink}]}`. `version` can
+  be null and `size` is rounded to a MiB. Films and goodie packs say they work on Linux but list no
+  installer (`linux.ErrNoInstaller`).
+- **Fetching:** `downlink`, signed with Galaxy's token, answers `{downlink, checksum}`: signed CDN
+  addresses that expire. The CDN honours `Range`. `checksum` is XML with the exact `total_size` and an
+  MD5 per 10 MiB `<chunk from to>`, which `download.Engine.DownloadFile` checks and resumes by.
+- **The file** is a makeself script, then a MojoSetup zip. The zip's offsets do not count the script:
+  `archive/zip` allows for that except in zip64 (past 4 GB), which `linux.openZip` corrects.
+- **Layout:** the game is under `data/noarch/`: `start.sh`, `gameinfo` (title and versions, one per
+  line), `game/`, `support/`. Only some have GOG's `game/goggame-{id}.info`, so Goggles writes its own
+  at the top with `"platform": "linux"` and `start.sh` as the play task.
+- **Nothing in it is run.** `support/postinst.sh` only joins files GOG split for their size
+  (`X.split00`, `X.split01`…, listed in `support/split_files*`), and `linux.join` does that.
+
+`linux.Installers` presents an installer as a `manifest.Build` of one file, so the page and the
+queue treat it like any other; `jobs` sends it to `Installers` by its platform. It goes to `<title>
+- Linux`, so never into the Windows build's folder, and **the info file is written last**, so these
+installs need no `install.Unfinished` record, and uninstalling one leaves any record of an
+unfinished Windows build alone. A game has one version installed at a time: the choice only shows
+while none is. `goggles-files.json` lists what the installer put there, so an update knows what to
+delete and leaves everything else. On Linux, a game with both versions gets a choice, kept in
+`games.json`; what is installed decides first (`platform` in `library.go`). The build has no Galaxy
+`clientId`/`clientSecret`, so these versions get no cloud-save sync; whether their Galaxy SDK
+reaches the service for achievements is untried. Confirmed with Absolute Drift through the CLI
+(`download -os linux`); playing one, and joining a real split file, is not.
+
 ### Extras and DLC (captured, not documented)
 
 `account/gameDetails/{id}.json` also carries goodies and owned DLC (the Extras tab). `extras[]` is
@@ -437,7 +470,8 @@ present — **and** `install.Unfinished` (`unfinished-installs.json`) has no rec
 is marked before the first byte and cleared only after the download (and an update's file removal)
 completes: files are pre-sized and the marker arrives early, so an interrupted download otherwise
 leaves a full-size, hollow tree that reads as installed (Baldur's Gate II once launched an 18 MB
-executable of zeros).
+executable of zeros). A Linux version needs no such record, as its marker is written last; see
+"Linux versions" above.
 
 **Updates:** `.info` records the `buildId` but not its branch, so `install.CheckUpdate` finds that
 build in GOG's list and compares it with the newest on the same branch (the default branch for a

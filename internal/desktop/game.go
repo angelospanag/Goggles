@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -24,7 +23,9 @@ import (
 	"github.com/angelospanag/goggles/internal/install"
 	"github.com/angelospanag/goggles/internal/launch"
 	"github.com/angelospanag/goggles/internal/library"
+	"github.com/angelospanag/goggles/internal/linux"
 	"github.com/angelospanag/goggles/internal/manifest"
+	"github.com/angelospanag/goggles/internal/session"
 	"github.com/angelospanag/goggles/internal/setup"
 	"github.com/egoist/mygo/ui"
 )
@@ -110,7 +111,7 @@ func newGamePage(h *home, t *tile) *gamePage {
 		last = ago(at, time.Now())
 	}
 	p := &gamePage{
-		h: h, t: t, os: buildOS(runtime.GOOS, t.Platforms), ctx: ctx, cancel: cancel,
+		h: h, t: t, os: h.library.platform(t), ctx: ctx, cancel: cancel,
 		tab:         ui.NewSignal(infoTab),
 		hero:        ui.NewSignal(""),
 		resolving:   ui.NewSignal(true),
@@ -240,19 +241,25 @@ func (p *gamePage) chooseRunner(id string) {
 
 // resolve resolves the build so the page can say what installing costs, then looks at the install.
 func (p *gamePage) resolve(owned map[int64]bool) {
-	if p.os == "linux" {
-		// GOG has no Linux builds: linuxNote says so, rather than the 404 asking would bring.
-		p.h.post(func() { p.resolving.Set(false) })
+	if p.linuxOnly() {
+		p.h.post(func() {
+			p.resolving.Set(false)
+			p.note.Set("This game has only a Linux version, which Goggles installs on Linux.")
+		})
 		return
 	}
 	s := p.h.app.s
-	b, err := s.Manifests.Resolve(p.ctx, p.t.ID, manifest.Options{OS: p.os, Owned: owned})
+	b, err := resolveBuild(p.ctx, s, p.t.ID, manifest.Options{OS: p.os, Owned: owned})
 	var path string
 	if err == nil {
-		path, err = (install.Library{Root: p.h.app.libraryRoot()}).Path(p.t.ID, b.InstallDirectory)
+		path, err = p.installPath(b)
 	}
 	p.h.post(func() {
 		p.resolving.Set(false)
+		if errors.Is(err, linux.ErrNoInstaller) {
+			p.note.Set("GOG lists this as working on Linux, but has no Linux installer for it.")
+			return
+		}
 		if err != nil {
 			if !errors.Is(err, context.Canceled) {
 				p.err.Set(err.Error())
@@ -269,6 +276,36 @@ func (p *gamePage) resolve(owned map[int64]bool) {
 	})
 }
 
+// linuxOnly reports whether the page is about a Linux version this computer cannot run.
+func (p *gamePage) linuxOnly() bool {
+	return p.os == linux.Platform && p.h.app.goos != linux.Platform
+}
+
+// installPath returns where b goes. A Linux version stays where it was installed: its folder is
+// named after the title, which GOG can change.
+func (p *gamePage) installPath(b manifest.Build) (string, error) {
+	lib := install.Library{Root: p.h.app.libraryRoot()}
+	if b.Platform == linux.Platform {
+		if in, ok := lib.Find(p.t.ID); ok && in.Platform == linux.Platform {
+			return in.Path, nil
+		}
+	}
+	return lib.Path(p.t.ID, b.InstallDirectory)
+}
+
+// resolveBuild resolves a build, or for Linux the offline installer that stands in for one.
+func resolveBuild(
+	ctx context.Context,
+	s *session.Session,
+	productID int64,
+	opts manifest.Options,
+) (manifest.Build, error) {
+	if opts.OS == linux.Platform {
+		return s.Installers.Resolve(ctx, productID)
+	}
+	return s.Manifests.Resolve(ctx, productID, opts)
+}
+
 // jobEnded says how the game's download ended and reads the install it left.
 func (p *gamePage) jobEnded(j *job) {
 	p.note.Set(j.text.Peek())
@@ -279,11 +316,11 @@ func (p *gamePage) jobEnded(j *job) {
 // lookAtInstall reads the install's play task and size, and checks for an update. An unfinished
 // install offers none of them, whatever is on disk.
 func (p *gamePage) lookAtInstall() {
-	path, id, builds := p.path.Peek(), p.t.ID, p.h.app.s.ContentSystem
+	path, id, s := p.path.Peek(), p.t.ID, p.h.app.s
 	if path == "" {
 		return
 	}
-	if p.h.app.s.Unfinished.Has(id, path) {
+	if s.Unfinished.Has(id, path) {
 		p.target.Set(nil)
 		p.size.Set("")
 		p.update.Set(nil)
@@ -294,10 +331,9 @@ func (p *gamePage) lookAtInstall() {
 		size := install.Size(path)
 		var status *install.Status
 		if info, ierr := install.ReadInfo(path, id); ierr == nil && info.BuildID != "" {
-			if list, berr := builds.Builds(p.ctx, id, p.os); berr == nil {
-				if st := install.CheckUpdate(list, info.BuildID); st.Available {
-					status = &st
-				}
+			st, serr := checkUpdate(p.ctx, s, id, p.os, info.BuildID)
+			if serr == nil && st.Available {
+				status = &st
 			}
 		}
 		p.h.post(func() {
@@ -381,16 +417,24 @@ func (p *gamePage) updateGame() {
 	opts := manifest.Options{OS: p.os, Owned: p.h.library.owned()}
 	root := p.h.app.libraryRoot()
 	go func() {
-		next, removed, err := prepareUpdate(
-			p.ctx,
-			s.Manifests,
-			p.t.ID,
-			opts,
-			*status,
-			current,
-			root,
-			path,
-		)
+		var next manifest.Build
+		var removed []string
+		var err error
+		if opts.OS == linux.Platform {
+			// It knows by itself which files it drops.
+			next, err = s.Installers.Resolve(p.ctx, p.t.ID)
+		} else {
+			next, removed, err = prepareUpdate(
+				p.ctx,
+				s.Manifests,
+				p.t.ID,
+				opts,
+				*status,
+				current,
+				root,
+				path,
+			)
+		}
 		p.h.post(func() {
 			p.resolving.Set(false)
 			if err != nil {
@@ -572,7 +616,8 @@ func (p *gamePage) remove() {
 	go func() {
 		_, _ = s.Setup.Uninstall(p.ctx, id, path, language, env, nil)
 		result, err := install.Uninstall(root, path, id)
-		if err == nil {
+		// A Linux version keeps no such record: one there is for an unfinished Windows build.
+		if err == nil && p.os != linux.Platform {
 			err = s.Unfinished.Clear(id)
 		}
 		p.h.post(func() {

@@ -2,9 +2,9 @@ package desktop
 
 import (
 	"cmp"
+	"context"
 	"maps"
 	"math"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +12,8 @@ import (
 
 	"github.com/angelospanag/goggles/internal/install"
 	"github.com/angelospanag/goggles/internal/library"
+	"github.com/angelospanag/goggles/internal/linux"
+	"github.com/angelospanag/goggles/internal/session"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -121,8 +123,8 @@ type libraryModel struct {
 	loading *ui.Signal[bool]
 	status  *ui.Signal[string]
 	err     *ui.Signal[string]
-	// installed maps each game installed and complete to its build.
-	installed *ui.Signal[map[int64]string]
+	// installed holds each game installed and complete.
+	installed *ui.Signal[map[int64]install.Installed]
 	updates   *ui.Signal[map[int64]bool]
 	// local is bumped when favourites, hidden games or last-played times change.
 	local *ui.Signal[int]
@@ -146,7 +148,7 @@ func newLibrary(h *home) *libraryModel {
 		loading:   ui.NewSignal(false),
 		status:    ui.NewSignal(""),
 		err:       ui.NewSignal(""),
-		installed: ui.NewSignalFunc[map[int64]string](nil, nil),
+		installed: ui.NewSignalFunc[map[int64]install.Installed](nil, nil),
 		updates:   ui.NewSignalFunc[map[int64]bool](nil, nil),
 		local:     ui.NewSignal(0),
 		page:      ui.NewSignal[*gamePage](nil),
@@ -315,11 +317,11 @@ func (l *libraryModel) statsChanged(productID int64) {
 func (l *libraryModel) scan() {
 	root, unfinished, post := l.h.app.libraryRoot(), l.h.app.s.Unfinished, l.h.post
 	go func() {
-		installed := map[int64]string{}
+		installed := map[int64]install.Installed{}
 		for _, in := range (install.Library{Root: root}).Scan() {
 			// An install that never completed has GOG's marker but not necessarily the game.
 			if !unfinished.Has(in.ProductID, in.Path) {
-				installed[in.ProductID] = in.BuildID
+				installed[in.ProductID] = in
 			}
 		}
 		post(func() {
@@ -331,7 +333,7 @@ func (l *libraryModel) scan() {
 
 // checkUpdates asks GOG about each installed build not checked yet, one at a time.
 func (l *libraryModel) checkUpdates() {
-	ctx, post, builds := l.h.ctx, l.h.post, l.h.app.s.ContentSystem
+	ctx, post, s := l.h.ctx, l.h.post, l.h.app.s
 	type game struct {
 		id    int64
 		os    string
@@ -339,8 +341,8 @@ func (l *libraryModel) checkUpdates() {
 	}
 	var todo []game
 	updates := map[int64]bool{}
-	for id, build := range l.installed.Peek() {
-		t := l.find(id)
+	for id, in := range l.installed.Peek() {
+		t, build := l.find(id), in.BuildID
 		if t == nil || build == "" {
 			continue
 		}
@@ -348,12 +350,12 @@ func (l *libraryModel) checkUpdates() {
 			updates[id] = c.available
 			continue
 		}
-		todo = append(todo, game{id, buildOS(runtime.GOOS, t.Platforms), build})
+		todo = append(todo, game{id, l.platform(t), build})
 	}
 	l.updates.Set(updates)
 	go func() {
 		for _, g := range todo {
-			list, err := builds.Builds(ctx, g.id, g.os)
+			st, err := checkUpdate(ctx, s, g.id, g.os, g.build)
 			if ctx.Err() != nil {
 				return
 			}
@@ -361,11 +363,10 @@ func (l *libraryModel) checkUpdates() {
 				// An update check that fails says nothing; the game still plays.
 				continue
 			}
-			available := install.CheckUpdate(list, g.build).Available
 			post(func() {
-				l.checks[g.id] = updateCheck{g.build, available}
+				l.checks[g.id] = updateCheck{g.build, st.Available}
 				updates := maps.Clone(l.updates.Peek())
-				updates[g.id] = available
+				updates[g.id] = st.Available
 				l.updates.Set(updates)
 			})
 		}
@@ -472,35 +473,73 @@ func sortTiles(games []*tile, o order, played map[int64]time.Time) {
 	}
 }
 
-// buildOS is the platform whose build a game's page installs on goos: its own, else Windows. Linux
-// is the answer only when nothing else would do, since GOG has no Linux builds to install.
+// checkUpdate compares an install with the newest version of the same kind.
+func checkUpdate(
+	ctx context.Context,
+	s *session.Session,
+	productID int64,
+	os, installed string,
+) (install.Status, error) {
+	if os == linux.Platform {
+		return s.Installers.CheckUpdate(ctx, productID, installed)
+	}
+	list, err := s.ContentSystem.Builds(ctx, productID, os)
+	if err != nil {
+		return install.Status{}, err
+	}
+	return install.CheckUpdate(list, installed), nil
+}
+
+// platform is the one whose version of t its page is about: what is installed or downloading, or
+// else what Install would get, by the user's choice or by default.
+func (l *libraryModel) platform(t *tile) string {
+	goos := l.h.app.goos
+	if in, ok := l.installed.Peek()[t.ID]; ok {
+		if in.Platform == linux.Platform {
+			return linux.Platform
+		}
+		return buildOS(goos, t.Platforms&^library.Linux)
+	}
+	if j := ui.Untrack(func() *job { return l.h.jobs.find(t.ID) }); j != nil && j.OS != "" {
+		return j.OS
+	}
+	if chosen := l.h.app.s.GameState.Platform(t.ID); chosen != "" && choosable(goos, t.Platforms) {
+		return chosen
+	}
+	return buildOS(goos, t.Platforms)
+}
+
+// choosePlatform remembers which platform's version of t to install, and shows its page for it.
+func (l *libraryModel) choosePlatform(t *tile, platform string) {
+	if platform == buildOS(l.h.app.goos, t.Platforms) {
+		platform = ""
+	}
+	_ = l.h.app.s.GameState.SetPlatform(t.ID, platform)
+	l.open(t)
+}
+
+// choosable reports whether a game has two versions that goos can play: on Linux, its own and the
+// Windows one through Wine.
+func choosable(goos string, p library.Platforms) bool {
+	return goos == "linux" && p.Has(library.Linux|library.Windows)
+}
+
+// buildOS is the platform whose version a game's page installs on goos unless told otherwise: its
+// own, else Windows.
 func buildOS(goos string, p library.Platforms) string {
 	switch {
 	case goos == "darwin" && p.Has(library.Mac):
 		return "osx"
-	case p.Has(library.Windows):
-		return "windows"
 	case goos == "linux" && p.Has(library.Linux):
 		return "linux"
+	case p.Has(library.Windows):
+		return "windows"
 	case p.Has(library.Mac):
 		return "osx"
 	case p.Has(library.Linux):
 		return "linux"
 	default:
 		return "windows"
-	}
-}
-
-// linuxNote explains on a game's page why its Linux version is not what Install offers, "" if there
-// is nothing to explain.
-func linuxNote(goos string, p library.Platforms) string {
-	switch {
-	case buildOS(goos, p) == "linux":
-		return "GOG offers this game's Linux version only as an offline installer, which Goggles can't install yet."
-	case goos == "linux" && p.Has(library.Linux):
-		return "GOG has a Linux version too, but Goggles can't install it yet."
-	default:
-		return ""
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/angelospanag/goggles/internal/download"
 	"github.com/angelospanag/goggles/internal/install"
+	"github.com/angelospanag/goggles/internal/linux"
 	"github.com/angelospanag/goggles/internal/manifest"
 	"github.com/angelospanag/goggles/internal/settings"
 	"github.com/egoist/mygo/ui"
@@ -93,7 +94,7 @@ func (j *job) queued() install.Queued {
 	return q
 }
 
-// downloader fetches builds; *download.Engine in the app.
+// downloader fetches builds: *download.Engine, and *linux.Installers for Linux versions.
 type downloader interface {
 	Download(
 		ctx context.Context, b manifest.Build, dir, supportDir string, progress func(download.Progress),
@@ -110,6 +111,7 @@ type downloader interface {
 type jobs struct {
 	post       func(func())
 	engine     downloader
+	installers downloader
 	unfinished *install.Unfinished
 	store      install.Queue
 	supportDir func(productID int64) string
@@ -316,6 +318,16 @@ func (q *jobs) download(
 		b = &resolved
 		q.post(func() { j.build = b })
 	}
+	show := func(p download.Progress) {
+		if r, ok := m.sample(p, time.Now()); ok {
+			q.post(func() { j.show(r, q.units()) })
+		}
+	}
+	if b.Platform == linux.Platform {
+		// It marks an install only once complete, and removes what an update drops.
+		report, err := q.installers.Download(ctx, *b, entry.Path, "", show)
+		return report, 0, err
+	}
 	// Until it completes, the folder can hold GOG's marker without the game: not installed.
 	if err := q.unfinished.Mark(entry.ProductID, entry.Path); err != nil {
 		return download.Report{}, 0, fmt.Errorf("recording the install: %w", err)
@@ -325,11 +337,7 @@ func (q *jobs) download(
 		*b,
 		entry.Path,
 		q.supportDir(entry.ProductID),
-		func(p download.Progress) {
-			if r, ok := m.sample(p, time.Now()); ok {
-				q.post(func() { j.show(r, q.units()) })
-			}
-		},
+		show,
 	)
 	if err != nil {
 		return report, 0, err
@@ -399,6 +407,7 @@ type reading struct {
 	bytesPerSecond float64
 	secondsLeft    float64
 	checking       bool
+	unpacking      bool
 }
 
 // meter turns the engine's progress into what a job shows, throttled, as a large build reports
@@ -427,6 +436,10 @@ func (m *meter) sample(p download.Progress, now time.Time) (reading, bool) {
 		return reading{}, false
 	}
 	m.last = now
+	if p.Unpacking {
+		// The bar stays full: the download is done, and this is quick beside it.
+		return reading{bar: 1, fraction: p.Fraction(), unpacking: true}, true
+	}
 
 	// Only network bytes count towards speed; re-hashed chunks would show an absurd one.
 	network := p.Bytes - p.SkippedBytes
@@ -460,9 +473,12 @@ func (m *meter) sample(p download.Progress, now time.Time) (reading, bool) {
 func (j *job) show(r reading, units settings.Units) {
 	j.progress.Set(r.bar)
 	percent := int(math.Round(r.fraction * 100))
-	if r.checking {
+	switch {
+	case r.unpacking:
+		j.text.Set(fmt.Sprintf("Unpacking · %d%%", percent))
+	case r.checking:
 		j.text.Set(fmt.Sprintf("Checking what is already downloaded · %d%%", percent))
-	} else {
+	default:
 		j.text.Set(
 			fmt.Sprintf("%d%% · %s of %s", percent, units.Size(r.bytes), units.Size(r.total)),
 		)

@@ -110,3 +110,23 @@ func TestAgreeingWithGOGForgetsTheChoice(t *testing.T) {
 		t.Error("GOG's flag ignored")
 	}
 }
+
+func TestThePlatformChosen(t *testing.T) {
+	path := statePath(t)
+	s := NewLocalState(path)
+	if got := s.Platform(1); got != "" {
+		t.Errorf("chose %q by itself", got)
+	}
+	if err := s.SetPlatform(1, "windows"); err != nil {
+		t.Fatal(err)
+	}
+	if got := NewLocalState(path).Platform(1); got != "windows" {
+		t.Errorf("remembered %q", got)
+	}
+	if err := s.SetPlatform(1, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := NewLocalState(path).Platform(1); got != "" {
+		t.Errorf("still %q", got)
+	}
+}

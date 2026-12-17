@@ -12,8 +12,8 @@ import (
 	"github.com/angelospanag/goggles/internal/atomicfile"
 )
 
-// LocalState is what GOG does not keep: favourites, games hidden or shown here, and when each was
-// last started from Goggles.
+// LocalState is what GOG does not keep: favourites, games hidden or shown here, which platform's
+// version to install, and when each was last started from Goggles.
 //
 // Changes are written at once. One that cannot be still holds for this run.
 type LocalState struct {
@@ -28,6 +28,8 @@ type localState struct {
 	LastPlayed map[int64]time.Time `json:"lastPlayed"`
 	// Hidden holds only choices that differ from GOG's: true hides, false shows.
 	Hidden map[int64]bool `json:"hidden"`
+	// Platforms holds only choices that differ from the default: "windows" or "linux".
+	Platforms map[int64]string `json:"platforms,omitempty"`
 }
 
 // NewLocalState returns the state kept at path, read when first needed.
@@ -106,6 +108,24 @@ func (s *LocalState) SetHidden(id int64, hidden, hiddenOnGOG bool) error {
 	})
 }
 
+// Platform returns the platform whose version of id the user chose to install, "" for the default.
+func (s *LocalState) Platform(id int64) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.load().Platforms[id]
+}
+
+// SetPlatform chooses which platform's version of id to install; "" goes back to the default.
+func (s *LocalState) SetPlatform(id int64, platform string) error {
+	return s.update(func(st *localState) {
+		if platform == "" {
+			delete(st.Platforms, id)
+		} else {
+			st.Platforms[id] = platform
+		}
+	})
+}
+
 func (s *LocalState) update(change func(*localState)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -130,6 +150,9 @@ func (s *LocalState) load() *localState {
 		}
 		if s.stored.Hidden == nil {
 			s.stored.Hidden = map[int64]bool{}
+		}
+		if s.stored.Platforms == nil {
+			s.stored.Platforms = map[int64]string{}
 		}
 	}
 	return s.stored

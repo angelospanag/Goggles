@@ -2,7 +2,8 @@
 //
 // Engine downloads chunks in parallel, checks each before and after decompressing it, and writes it
 // at its offset in a file sized up front. It resumes by re-hashing what is on disk, so there is no
-// state file to go wrong. Links caches the signed CDN addresses it downloads from.
+// state file to go wrong. Links caches the signed CDN addresses it downloads from. DownloadFile does
+// the same for a single file at one address, such as an offline installer.
 package download
 
 import (
@@ -65,6 +66,9 @@ type Progress struct {
 	SkippedBytes int64
 	// Path is the file the chunk belongs to.
 	Path string
+	// Unpacking says the download is done and an offline installer is being unpacked: the counts
+	// are then of what comes out of it, and its files.
+	Unpacking bool
 }
 
 // Fraction returns how much is done, from 0 to 1.
