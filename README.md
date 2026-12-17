@@ -93,6 +93,7 @@ securelink <id>         fetch the signed CDN endpoints for a game's depot store
 chunk <id> <md5>        download a single depot chunk and verify its checksums
 resolve <id>            list the files a build would install
 download <id>           download a build (resumable; -parallel N, -verify, -lang, -os)
+                        or, with -os linux, a game's Linux version from its installer
 play <id>               launch an installed game (-dry-run to just resolve it)
 update <id>             update an installed game, downloading only what changed (-dry-run)
 uninstall <id>          delete an installed game (dry run unless -yes)
@@ -146,11 +147,16 @@ GOG keeps Linux versions out of the system Galaxy downloads from, and offers the
 installers: one large `.sh` file each. Goggles downloads that file, checks it, and unpacks the game
 from it without running it. Play then starts the game with GOG's own start script.
 
+A game installs as one version at a time. When it has both, choose **Linux** or **Windows** next to
+Install; to switch later, uninstall it first.
+
 - An update downloads the whole installer again, not only what changed. Your saves and any files you
   added to the game's folder stay.
 - While installing, a game needs room for both the installer and the unpacked game. The installer is
   deleted afterwards.
 - DLC comes in installers of its own, which Goggles doesn't install yet.
+- Cloud saves aren't synced for Linux versions yet: their installers lack the game's own GOG
+  credentials, which syncing needs.
 - GOG's Linux versions are generally built for Intel and AMD processors, so they don't run on ARM.
 
 ## Achievements
@@ -212,7 +218,7 @@ cloud's copy into it.
 | `cmd/goggles` | The desktop app's entry point |
 | `cmd/goggles-cli` | The development harness |
 | `internal/desktop` | The mygo UI — sign-in, library, game pages, downloads, settings |
-| `internal/gog/…` | One client per GOG host: auth, account, catalog, content system, gameplay, remote config, cloud storage |
+| `internal/gog/…` | One client per GOG host: auth, account, catalog, content system, gameplay, remote config, cloud storage, offline installers |
 | `internal/library`, `manifest`, `download`, `install`, `linux`, `launch`, `setup`, `cloudsave`, `galaxy`, `playtime` | Everything else Goggles does, with no UI dependency |
 | `internal/session` | Wires the clients and records together, once, for the app and the CLI |
 

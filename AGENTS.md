@@ -145,8 +145,9 @@ and `catalog.Product` are different things. They are reconciled in `library`, ne
 - Places (Library, Downloads, Settings) stay mounted and are hidden with `.Hidden(...)`, so the
   library keeps its scroll and open page.
 - UI tests drive the real views with `ui.NewTester` over a session in a temp dir with an offline
-  transport (`app_test.go`), and fail on `tt.Untracked()`. `tt.Image()` renders a frame to PNG,
-  which is the quickest way to check a layout.
+  transport (`app_test.go`), and fail on `tt.Untracked()`. They pin `App.goos` to `darwin`, so a
+  page picks the same version on every CI machine; a test of Linux behaviour sets it to `linux`.
+  `tt.Image()` renders a frame to PNG, which is the quickest way to check a layout.
 
 ## GOG API notes
 
@@ -284,6 +285,8 @@ has and never installs one.
 - **Wine:** `wine <exe> <args>` with `WINEPREFIX` set (Goggles' own, `WinePrefix` in the data
   folder). `FindRunners` checks `PATH` *and* Homebrew / Wine.app locations explicitly, because an
   app started from the Dock does not inherit the shell's `PATH`.
+- CrossOver is looked for only where macOS has it, so on Linux Wine is the one runner offered, and
+  the app suggests only Wine there (`desktop.runnerNames`).
 - Play-task `arguments` are one Windows command line; `launch.SplitCommandLine` applies the C
   runtime's quoting rules so each argument reaches the game intact.
 - **Play with logs** passes a log path to `launch.Start`, which writes the command line, everything
@@ -416,10 +419,13 @@ record in any other format is ignored, so the next sync compares the files as a 
 `linux.Installers` presents an installer as a `manifest.Build` of one file, so the page and the queue
 treat it like any other; `jobs` sends it to `Installers` by its platform. It goes to
 `<title> - Linux`, so never into the Windows build's folder, and **the info file is written last**, so
-these installs need no `install.Unfinished` record. `goggles-files.json` lists what the installer put
+these installs need no `install.Unfinished` record, and uninstalling one leaves any record of an
+unfinished Windows build alone. A game has one version installed at a time: the choice only shows
+while none is. `goggles-files.json` lists what the installer put
 there, so an update knows what to delete and leaves everything else. On Linux, a game with both
 versions gets a choice, kept in `games.json`; what is installed decides first (`platform` in
-`library.go`). Confirmed with Absolute Drift through the CLI (`download -os linux`); playing one, and
+`library.go`). The build has no Galaxy `clientId`/`clientSecret`, so these versions get no cloud-save
+sync; whether their Galaxy SDK reaches the service for achievements is untried. Confirmed with Absolute Drift through the CLI (`download -os linux`); playing one, and
 joining a real split file, is not.
 
 ### Extras and DLC (captured, not documented)
@@ -464,7 +470,8 @@ present — **and** `install.Unfinished` (`unfinished-installs.json`) has no rec
 is marked before the first byte and cleared only after the download (and an update's file removal)
 completes: files are pre-sized and the marker arrives early, so an interrupted download otherwise
 leaves a full-size, hollow tree that reads as installed (Baldur's Gate II once launched an 18 MB
-executable of zeros).
+executable of zeros). A Linux version needs no such record, as its marker is written last; see
+"Linux versions" above.
 
 **Updates:** `.info` records the `buildId` but not its branch, so `install.CheckUpdate` finds that
 build in GOG's list and compares it with the newest on the same branch (the default branch for a
