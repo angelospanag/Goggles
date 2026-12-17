@@ -1,0 +1,14 @@
+version: "2"
+linters:
+  default: standard
+  exclusions:
+    # Leaves out fmt.Fprint* and deferred Close, whose errors nobody can act on.
+    presets:
+      - std-error-handling
+formatters:
+  enable:
+    - gci
+    - gofmt
+    - gofumpt
+    - goimports
+    - golines

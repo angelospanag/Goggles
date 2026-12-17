@@ -1,0 +1,52 @@
+[tools]
+go = "1.27.5"
+golangci-lint = "2.16.0"
+# Kept out of go.mod: buf alone brought in four fifths of the module graph, for regenerating code
+# from .proto files that do not change. mygo and protoc-gen-go stay go tools, since each must
+# match a library the code imports (ui, and protobuf's runtime).
+buf = "1.74.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
+
+[tasks.dev]
+description = "Run the desktop app with live reload"
+run = "go tool mygo dev"
+
+[tasks.build]
+description = "Build and package the desktop app for this machine (build/<os>-<arch>/)"
+run = "go tool mygo build"
+
+[tasks.cli]
+description = "Run the development harness: mise run cli -- help"
+run = "go run ./cmd/goggles-cli"
+
+[tasks.test]
+description = "Run the tests with the race detector"
+run = "go test ./... -race -count=1"
+
+[tasks.lint]
+description = "Run golangci-lint and mygo's checks of the native UI"
+run = ["golangci-lint run ./...", "go tool mygo vet ."]
+
+[tasks.fmt]
+description = "Format Go code with golangci-lint's formatters"
+run = "golangci-lint fmt ./..."
+
+[tasks.generate]
+description = "Regenerate the Galaxy protocol's Go code from its .proto files"
+run = "go generate ./..."
+
+[tasks.vuln]
+description = "Check dependencies for known vulnerabilities"
+run = "govulncheck ./..."
+
+[tasks.tidy]
+description = "Tidy module dependencies"
+run = "go mod tidy"
+
+[tasks.deps]
+description = "Update module and tool dependencies"
+run = """
+go get -u ./...
+go get -u tool
+go mod tidy
+"""

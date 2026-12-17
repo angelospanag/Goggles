@@ -1,0 +1,9 @@
+/build/
+/.mygo/
+mygo_windows_*.syso
+/bin/
+coverage.out
+
+# Response dumps carry the account's email, id and owned library: never commit them.
+/fixtures/
+/galaxy/
