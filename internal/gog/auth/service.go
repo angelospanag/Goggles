@@ -188,8 +188,7 @@ func (s *Service) TokenForClient(ctx context.Context, c Client, openID bool) (To
 		query.Set("scope", "openid")
 	}
 	t, err := s.requestTokens(ctx, query)
-	var refused *Error
-	if errors.As(err, &refused) {
+	if refused, ok := errors.AsType[*Error](err); ok {
 		refused.SignInRequired = false
 		refused.msg = fmt.Sprintf(
 			"GOG refused a token for client %s (%d)",

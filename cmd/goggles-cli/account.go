@@ -224,8 +224,7 @@ func (a *app) stats(ctx context.Context, fs *flag.FlagSet, args []string) error 
 // printRaw prints the body of a GET, whatever its status.
 func (a *app) printRaw(ctx context.Context, c *http.Client, u string) error {
 	resp, err := gog.Get(ctx, c, u, nil)
-	var refused *gog.StatusError
-	if errors.As(err, &refused) {
+	if refused, ok := errors.AsType[*gog.StatusError](err); ok {
 		a.printf("%d %s\n", refused.StatusCode, refused.Body)
 		return nil
 	}

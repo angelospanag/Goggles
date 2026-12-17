@@ -150,10 +150,10 @@ func authInfo(t *testing.T) Message {
 		Type: uint32(pb.MessageType_AUTH_INFO_REQUEST),
 		Seq:  proto.Uint32(3),
 		Payload: marshal(t, &pb.AuthInfoRequest{
-			ClientId: proto.String(
+			ClientId: new(
 				"53987234598432",
 			),
-			ClientSecret: proto.String("the-games-secret"),
+			ClientSecret: new("the-games-secret"),
 			GamePid:      proto.Uint32(4321),
 		}),
 	}
@@ -208,7 +208,7 @@ func TestRedacting(t *testing.T) {
 		Sort: 1,
 		Type: uint32(pb.MessageType_AUTH_INFO_RESPONSE),
 		Payload: marshal(t, &pb.AuthInfoResponse{
-			RefreshToken: proto.String("secret-refresh"), UserName: proto.String("angelos"),
+			RefreshToken: new("secret-refresh"), UserName: new("angelos"),
 		}),
 	}
 	var resp pb.AuthInfoResponse
@@ -224,7 +224,7 @@ func TestRedacting(t *testing.T) {
 	plain := Message{
 		Sort:    1,
 		Type:    uint32(pb.MessageType_LIBRARY_INFO_REQUEST),
-		Payload: marshal(t, &pb.LibraryInfoRequest{CompilerVersion: proto.String("19")}),
+		Payload: marshal(t, &pb.LibraryInfoRequest{CompilerVersion: new("19")}),
 	}
 	if got := plain.Redacted(); &got.Payload[0] != &plain.Payload[0] {
 		t.Error("re-encoded a body with nothing to redact")
